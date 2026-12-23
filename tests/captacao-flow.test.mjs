@@ -52,9 +52,17 @@ async function makeData(date){
 }
 await mod.renderCaptacao(root,context,'nova');
 for(const name of ['autorizacao','versao_termo','metodo_obtencao','referencia_evidencia'])assert.equal(input(name),undefined);
+assert.equal(input('telefone').inputMode,'numeric');
+fill('telefone','1');await input('telefone').fire('input');assert.equal(input('telefone').value,'(1');
+fill('telefone','(15');await input('telefone').fire('input');assert.equal(input('telefone').value,'(15');
+fill('telefone','+55 (15) 99999-9990');await input('telefone').fire('input');assert.equal(input('telefone').value,'(15) 99999-9990');
+await makeData('2000-01-01');
+fill('telefone','(15) 123');await input('telefone').fire('input');const count=payloads.length;await form().fire('submit');assert.equal(payloads.length,count);
+fill('telefone','(15) 12345-67890');await input('telefone').fire('input');await form().fire('submit');assert.equal(payloads.length,count);
 await makeData('2015-01-01');
 assert.equal(input('responsavel').required,true);
-fill('responsavel','Responsável fictício');fill('parentesco','mae');fill('telefone_responsavel','15999999991');
+fill('responsavel','Responsável fictício');fill('parentesco','mae');fill('telefone_responsavel','+55 (15) 99999-9991');await input('telefone_responsavel').fire('input');
+assert.equal(input('telefone_responsavel').value,'(15) 99999-9991');
 await form().fire('submit');
 assert.equal(payloads.at(-1).telefone_responsavel,'15999999991');
 for(const prop of ['autorizacao','versao_termo','metodo_obtencao','referencia_evidencia'])assert(!Object.hasOwn(payloads.at(-1),prop));
@@ -70,6 +78,7 @@ reply='cadastrado';await button('Confirmar telefone compartilhado').fire('click'
 assert(payloads.at(-1).confirmar_duplicidade&&payloads.at(-1).confirmar_telefone_repetido);
 await mod.renderCaptacao(root,context,'minhas');
 assert(root.textContent.includes('Talento fictício'));
+assert.equal(find(n=>n.tagName==='A').textContent,'(15) 99999-9990');
 assert.equal(find(n=>n.tagName==='A').href,'https://wa.me/5515999999990');
 assert(!button('Locais'));assert(!button('Carteira da equipe'));
 await button('Solicitar correção').fire('click');const correction=find(n=>n.tagName==='TEXTAREA');correction.value='Corrigir nome de teste';

@@ -37,14 +37,39 @@ export function periodRange(period,now=new Date()){
  if(period==='anterior')return {p_inicio:new Date(Date.UTC(y,m-2,1)).toISOString().slice(0,10),p_fim:new Date(Date.UTC(y,m-1,0)).toISOString().slice(0,10)};
  return {p_inicio:start.toISOString().slice(0,10),p_fim:end};
 }
-export function normalizePhone(v){let n=String(v||'').replace(/\D/g,'');if([12,13].includes(n.length)&&n.startsWith('55'))n=n.slice(2);return n;}
+export function normalizePhone(v){const raw=String(v||'').trim();let n=raw.replace(/\D/g,'');if(!raw.startsWith('(')&&[12,13].includes(n.length)&&n.startsWith('55'))n=n.slice(2);return n;}
+export function validPhone(v){return /^[1-9]\d{9,10}$/.test(normalizePhone(v));}
+export function formatPhone(v){
+ const n=normalizePhone(v);if(!n)return '';
+ if(n.length<=2)return '('+n;
+ const rest=n.slice(2), split=n.length>10?5:4;
+ return '('+n.slice(0,2)+') '+rest.slice(0,split)+(rest.length>split?'-'+rest.slice(split):'');
+}
+function setupPhone(input){
+ input.inputMode='numeric';input.autocomplete='tel-national';
+ input.pattern=String.raw`\([1-9][0-9]\) [0-9]{4,5}-[0-9]{4}`;
+ input.title='Informe o DDD e 8 ou 9 dígitos.';
+ input.value=formatPhone(input.value);
+ input.addEventListener('input',()=>{
+  const raw=input.value, caret=input.selectionStart;
+  const end=caret===null||caret===undefined||caret===raw.length;
+  const originalDigits=raw.replace(/\D/g,'').length;
+  const removedPrefix=originalDigits-normalizePhone(raw).length;
+  let count=Math.max(0,raw.slice(0,caret??raw.length).replace(/\D/g,'').length-removedPrefix);
+  const formatted=formatPhone(raw);input.value=formatted;
+  if(typeof input.setSelectionRange==='function'){
+   let pos=0;if(end)pos=formatted.length;else while(pos<formatted.length&&count>0){if(/\d/.test(formatted[pos]))count--;pos++}
+   input.setSelectionRange(pos,pos);
+  }
+ });
+}
 export function whatsappUrl(v){let n=normalizePhone(v);if(n.length===10||n.length===11)n='55'+n;return /^\d{10,15}$/.test(n)?'https://wa.me/'+n:null;}
-function phoneLink(v){const url=whatsappUrl(v);if(!url)return e('span','muted','Contato indisponível');const a=e('a','cap-whatsapp',String(v));a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label','Abrir WhatsApp: '+v);return a}
+function phoneLink(v){const url=whatsappUrl(v);if(!url)return e('span','muted','Contato indisponível');const label=validPhone(v)?formatPhone(v):String(v);const a=e('a','cap-whatsapp',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label','Abrir WhatsApp: '+label);return a}
 function field(label,{type='text',required=false,value='',max,options,placeholder='',name,wide=false,min,readOnly=false}={}){
  const wrap=e('div','cap-field'+(wide?' cap-wide':''));const n=e(options?'select':type==='textarea'?'textarea':'input');if(!options&&type!=='textarea')n.type=type;
  if(name)n.name=name;n.required=required;n.value=value;n.readOnly=readOnly;n.placeholder=placeholder;if(max)n.maxLength=max;if(min)n.min=min;
  if(options){for(const [v,t] of options){const option=e('option','',t);option.value=v;n.append(option)}n.value=value}
- const lab=e('label','',label+(required?' *':''));lab.append(n);if(type==='textarea')n.rows=3;
+ const lab=e('label','',label+(required?' *':''));lab.append(n);if(type==='textarea')n.rows=3;if(type==='tel')setupPhone(n);
  return {wrap:add(wrap,lab),input:n};
 }
 const val=x=>x.input.value.trim();
@@ -96,11 +121,11 @@ async function newCapture(root,c,go){
  const nome=field('Nome completo',{name:'nome',required:true,max:200,wide:true,placeholder:'Nome da pessoa abordada'});
  const nascimento=field('Data de nascimento',{name:'nascimento',type:'date',required:true,min:'1900-01-01'});nascimento.input.max=today();
  const idade=field('Idade',{name:'idade',readOnly:true,value:'—'});
- const tel=field('Telefone / WhatsApp',{name:'telefone',type:'tel',required:true,max:35,placeholder:'(15) 99999-9999',wide:true});
+ const tel=field('Telefone / WhatsApp',{name:'telefone',type:'tel',required:true,placeholder:'(15) 99999-9999',wide:true});
  const responsavel=e('fieldset','cap-guardian cap-wide');responsavel.hidden=true;const legend=e('legend','','Responsável legal');responsavel.append(legend);
  const rg=e('div','cap-fields');const respNome=field('Nome completo do responsável',{name:'responsavel',max:200,wide:true});
  const respVinculo=field('Vínculo',{name:'parentesco',value:'',options:[['','Selecione'],['mae','Mãe'],['pai','Pai'],['outro_responsavel_legal','Outro responsável legal']]});
- const respTel=field('WhatsApp do responsável',{name:'telefone_responsavel',type:'tel',max:35,placeholder:'(15) 99999-9999'});
+ const respTel=field('WhatsApp do responsável',{name:'telefone_responsavel',type:'tel',placeholder:'(15) 99999-9999'});
  const respNote=e('p','cap-help cap-wide','O contato e o agendamento do menor devem ser direcionados ao responsável legal.');
  rg.append(respNote,respNome.wrap,respVinculo.wrap,respTel.wrap);responsavel.append(rg);
  const interesse=field('Interesse inicial',{name:'interesse',options:INTERESSES,value:'indefinido',wide:true});
@@ -118,8 +143,8 @@ async function newCapture(root,c,go){
  function collect(){
   const a=age(val(nascimento));if(a===null)throw Error('Informe uma data de nascimento válida.');
   const menor=a<18;const phone=normalizePhone(val(tel));const legal=normalizePhone(val(respTel));
-  if((!menor||phone)&&!/^\d{10,15}$/.test(phone))throw Error('Informe um telefone válido com DDD.');
-  if(menor&&!/^\d{10,15}$/.test(legal))throw Error('Informe um telefone válido do responsável com DDD.');
+  if((!menor||phone)&&!validPhone(val(tel)))throw Error('Informe um telefone com DDD e 8 ou 9 dígitos.');
+  if(menor&&!validPhone(val(respTel)))throw Error('Informe um telefone do responsável com DDD e 8 ou 9 dígitos.');
   return {local_captacao_id:val(local),nome_completo:val(nome),data_nascimento:val(nascimento),telefone_talento:phone||null,nome_responsavel:menor?val(respNome):null,parentesco:menor?val(respVinculo):null,telefone_responsavel:menor?legal:null,interesse_inicial:val(interesse),observacoes:val(obs)};
  }
  function prompt(text,label,action){alert.replaceChildren(e('strong','','Atenção'),e('p','',text),add(e('div','actions'),btn(label,'primary',action),btn('Revisar dados','secondary',clearAlert)));alert.hidden=false;alert.scrollIntoView({block:'nearest',behavior:'smooth'})}
@@ -295,8 +320,8 @@ function inlineEditor(card,c,fields,action,after){
 function editStatus(card,c,row,after){const status=field('Status da abordagem',{options:Object.entries(STATUS),value:row.status,required:true});inlineEditor(card,c,[status],()=>api.updateRows('captacoes',{id:'eq.'+row.id},{status:val(status)}),after)}
 function editPerson(card,c,p,after){
  const name=field('Nome completo',{required:true,max:200,value:p.nome_completo,wide:true});
- const phone=field('Telefone / WhatsApp',{type:'tel',required:true,max:35,value:p.telefone||'',wide:true});
- inlineEditor(card,c,[name,phone],()=>{const n=normalizePhone(val(phone));if(!/^\d{10,15}$/.test(n))throw Error('Telefone inválido');return api.updateRows('pessoas',{id:'eq.'+p.id},{nome_completo:val(name),telefone:n})},after);
+ const phone=field('Telefone / WhatsApp',{type:'tel',required:true,value:p.telefone||'',wide:true});
+ inlineEditor(card,c,[name,phone],()=>{const n=normalizePhone(val(phone));if(!validPhone(val(phone)))throw Error('Telefone inválido');return api.updateRows('pessoas',{id:'eq.'+p.id},{nome_completo:val(name),telefone:n})},after);
 }
 async function corrections(root,c){
  const p=panel(internal(c)?'Solicitações de correção':'Minhas solicitações');root.append(p);
