@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.2.3 (Etapa 04 — Captação).
+Sistema interno de gestão, versão 0.2.4 (Etapa 04 — Captação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -21,6 +21,7 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Nova captação: formulário com cálculo de idade, local ativo, dados do responsável de menor, sem registro obrigatório de autorização formal na abordagem inicial. O registro usa a operação atômica `registrar_captacao`; duplicidade exata não cria pessoa nova e reabordagens preservam o histórico.
 - Telefones de captação e edição usam máscara brasileira com DDD, 8 ou 9 dígitos, e são gravados apenas com números. Listagens exibem o formato padronizado, preservando links para WhatsApp.
 - Minhas captações: busca, período, local, status, tipo, paginação, indicadores e contato pelo WhatsApp. `minhas_captacoes` e `resumo_minhas_captacoes` aplicam o escopo do usuário no servidor. O último local permanece selecionado enquanto a sessão está aberta.
+- Lista diária de WhatsApp em Minhas captações: consulta própria por data, prévia no padrão Nome/Idade/Telefone/Responsável/Local/Obs, reabordagens identificadas nas observações, contatos indisponíveis omitidos; compartilhamento manual sem API (cópia integral de listas longas).
 - Administração: cadastro, edição e inativação de locais. Equipe interna: carteira, status e correções permitidas pelo banco. Solicitações de correção possuem histórico próprio.
 - A captação não cria registros de consentimento nem presume autorização de uso de imagem. A formalização de uso de imagem/divulgação fica para a contratação. Antes de usar dados reais, a agência deve validar a base legal, o aviso de privacidade, o atendimento de direitos e os prazos de retenção, com atenção especial ao melhor interesse de menores. Contatos inativos ou com restrições já registradas permanecem indisponíveis.
 - Unificação de cadastros similares, correção de nascimento e ajuste integrado dos dados de responsáveis legais não são automáticos nesta versão. Agendamentos e contratos terão módulos específicos; a captação acompanha o status.

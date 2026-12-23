@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {age,periodRange,normalizePhone,formatPhone,validPhone,whatsappUrl,internal,external,contactAvailable} from '../captacao.js';
+import {age,periodRange,normalizePhone,formatPhone,validPhone,whatsappUrl,internal,external,contactAvailable,formatCaptureList,whatsappListUrl} from '../captacao.js';
 const now=new Date('2026-12-23T12:00:00Z');
 assert.equal(age('2008-12-23',now),18);
 assert.equal(age('2008-12-24',now),17);
@@ -40,3 +40,15 @@ assert(!contactAvailable({ativo:true,consentimentos:[granted,revoked]}));
 assert(!contactAvailable({ativo:false,consentimentos:[]}));
 assert(contactAvailable({ativo:true,consentimentos:[{...revoked,tipo_consentimento:'uso_imagem'}]}));
 console.log('PASS: contato inicial sem autorização formal e bloqueio de revogação.');
+
+const sample=[
+ {nome_completo:'Pessoa fictícia',idade:27,telefone:'15999999990',local_nome:'Local A',tipo:'primeira'},
+ {nome_completo:'Menor fictício',idade:15,telefone:'15999999991',responsavel:'Responsável fictício',local_nome:'Local B',observacoes:'Retornar amanhã',tipo:'reabordagem'}
+];
+const message=formatCaptureList(sample);
+assert.equal(message,['*Nome:* Pessoa fictícia','*Idade:* 27','*Telefone:* (15) 99999-9990','*Responsável:*','*Local:* Local A','*Obs:*','','*Nome:* Menor fictício','*Idade:* 15','*Telefone:* (15) 99999-9991','*Responsável:* Responsável fictício','*Local:* Local B','*Obs:* Reabordagem — Retornar amanhã'].join('\n'));
+assert.equal(new URL(whatsappListUrl(message)).searchParams.get('text'),message);
+assert.equal(whatsappListUrl(''),null);
+assert.equal(whatsappListUrl('x'.repeat(6000)),null);
+assert.equal(formatCaptureList([]),'');
+console.log('PASS: lista diária WhatsApp, formatação, reabordagem, codificação e limite de URL.');

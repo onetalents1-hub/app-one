@@ -1,6 +1,6 @@
-import {CONFIG} from './config.js?v=0.2.3';
-import * as api from './auth.js?v=0.2.3';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.2.3';
+import {CONFIG} from './config.js?v=0.2.4';
+import * as api from './auth.js?v=0.2.4';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.2.4';
 const $=(id)=>document.getElementById(id);
 const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node};
 const append=(parent,...children)=>{parent.append(...children);return parent};

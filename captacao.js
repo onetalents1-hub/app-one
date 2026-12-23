@@ -1,4 +1,4 @@
-import * as api from './auth.js?v=0.2.3';
+import * as api from './auth.js?v=0.2.4';
 
 const TZ='America/Sao_Paulo';
 const STATUS={
@@ -190,9 +190,84 @@ function captureCard(row){
  return card;
 }
 function paginator(root,page,hasMore,change){const nav=e('div','cap-pagination');const prev=btn('Anterior','secondary',()=>change(page-1));prev.disabled=page===0;const next=btn('Próxima','secondary',()=>change(page+1));next.disabled=!hasMore;nav.append(prev,e('span','muted','Página '+(page+1)),next);root.append(nav)}
+
+// The message follows the team's existing format; no contact is selected or sent automatically.
+export function formatCaptureList(rows){
+ const clean=v=>String(v??'').trim();
+ return rows.map(row=>{
+  const note=clean(row.observacoes);
+  const obs=row.tipo==='reabordagem'?[ 'Reabordagem',note ].filter(Boolean).join(' — '):note;
+  return [
+   ['Nome',clean(row.nome_completo)],
+   ['Idade',clean(row.idade)],
+   ['Telefone',validPhone(row.telefone)?formatPhone(row.telefone):clean(row.telefone)],
+   ['Responsável',clean(row.responsavel)],
+   ['Local',clean(row.local_nome)],
+   ['Obs',obs]
+  ].map(([label,value])=>'*'+label+':*'+(value?' '+value:'')).join('\n');
+ }).join('\n\n');
+}
+export function whatsappListUrl(text){
+ if(!text)return null;
+ const url='https://wa.me/?text='+encodeURIComponent(text);
+ // Avoid truncating messages or relying on very long URLs across browsers and apps.
+ return url.length<=6000?url:null;
+}
+function whatsappExport(root,c){
+ const outer=e('div','cap-export');
+ const area=e('section','cap-export-preview');area.hidden=true;
+ let seq=0;
+ const toggle=btn('Enviar lista pelo WhatsApp','cap-wa-button',()=>{
+  if(!area.hidden){++seq;area.hidden=true;area.replaceChildren();toggle.setAttribute('aria-expanded','false');return;}
+  area.hidden=false;toggle.setAttribute('aria-expanded','true');
+  const date=field('Data da lista',{type:'date',name:'data_lista_whatsapp',required:true,value:today(),wide:false});
+  date.input.max=today();
+  const result=e('div','cap-export-result');result.setAttribute('aria-live','polite');
+  const refresh=btn('Gerar lista','secondary',load);
+  const dateRow=add(e('div','cap-export-date'),date.wrap,refresh);
+  area.replaceChildren(e('h3','','Lista diária de captação'),dateRow,result);
+  async function load(){
+   const request=++seq;const day=val(date);result.replaceChildren();
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today()){result.append(msg('Selecione uma data válida.'));return;}
+   refresh.disabled=true;result.append(e('p','cap-help','Montando lista…'));
+   try{
+    const data=await api.rpc('lista_whatsapp_captacoes',{p_dia:day});
+    if(!current(c,root)||request!==seq||area.hidden)return;
+    if(!Array.isArray(data?.registros))throw Error('Lista inválida');
+    const rows=data.registros;const omitted=Number(data.omitidos)||0;
+    result.replaceChildren();
+    if(omitted)result.append(e('p','cap-help',omitted+' registro(s) indisponível(is) para compartilhamento.'));
+    if(!rows.length){result.append(e('p','empty','Nenhuma captação disponível nesta data.'));return;}
+    const message=formatCaptureList(rows);
+    result.append(e('strong','',rows.length+' registro(s) na lista'),e('p','cap-help','Confira os dados e selecione somente o grupo interno autorizado no WhatsApp.'));
+    const preview=field('Mensagem pronta',{type:'textarea',name:'lista_whatsapp',readOnly:true,value:message,wide:true});
+    preview.input.rows=10;preview.input.spellcheck=false;result.append(preview.wrap);
+    const feedback=e('div','message');feedback.hidden=true;feedback.setAttribute('role','status');
+    const copy=btn('Copiar lista','secondary',async()=>{
+     try{if(!navigator.clipboard?.writeText)throw Error('Sem clipboard');await navigator.clipboard.writeText(message);statusAt(feedback,'Lista copiada. Cole no grupo do WhatsApp.',true)}
+     catch{preview.input.focus();preview.input.select?.();statusAt(feedback,'Selecione e copie o texto com Ctrl+C (ou mantenha pressionado no celular).');}
+    });
+    const actions=e('div','cap-export-actions');const url=whatsappListUrl(message);
+    if(url){const link=e('a','cap-wa-button','Abrir WhatsApp');link.href=url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link,copy);}
+    else{
+     if(typeof navigator.share==='function')actions.append(btn('Compartilhar lista','cap-wa-button',async()=>{try{await navigator.share({text:message})}catch(err){if(err?.name!=='AbortError')statusAt(feedback,'Não foi possível compartilhar. Copie a lista e cole no grupo.')}}));
+     actions.append(copy);const link=e('a','secondary cap-wa-link','Abrir WhatsApp Web');link.href='https://web.whatsapp.com/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);
+     result.append(e('p','cap-help','Lista extensa: compartilhe pelo celular ou copie o texto completo e cole no grupo.'));
+    }
+    result.append(actions,feedback);
+   }catch{if(current(c,root)&&request===seq&&!area.hidden)result.replaceChildren(msg('Não foi possível preparar a lista. Tente gerar novamente.'))}
+   finally{if(request===seq)refresh.disabled=false;}
+  }
+  date.input.addEventListener('change',load);
+  return load();
+ });
+ toggle.setAttribute('aria-expanded','false');
+ outer.append(toggle,area);return outer;
+}
+
 async function myCaptures(root,c){
  const p=panel('Minhas captações');root.append(p);const locs=await locations(true);if(!current(c,root))return;
- const filter=captureFilters(locs);const summary=e('div');const list=e('div','cap-records');p.append(filter.form,summary,list);
+ const filter=captureFilters(locs);const summary=e('div');const list=e('div','cap-records');p.append(whatsappExport(root,c),filter.form,summary,list);
  let seq=0,page=0;let filters;
  async function load(n=0){
   const request=++seq;try{filters=filter.values()}catch(err){list.replaceChildren(msg(err.message));return}page=n;
