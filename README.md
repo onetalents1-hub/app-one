@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.4.2 (Etapa 06 — Recepção e ficha de avaliação).
+Sistema interno de gestão, versão 0.5.0 (Etapa 07 — Atendimento, negociação e fechamento).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -35,7 +35,7 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Agenda inicial configurada provisoriamente para segunda a sexta, 09h às 18h, 30 minutos e uma vaga simultânea. Administrador deve ajustar dias, duração e capacidade reais; alterações/bloqueios não cancelam visitas existentes. Motivos administrativos personalizáveis.
 - Recusa/desistência/ausência exige motivo e justificativa; vai à fila de recuperação técnica. Permissão agendamentos.recuperar atribuída inicialmente a gestor e administrador, com análise obrigatoriamente por outro usuário. Supervisor assume um caso, agenda, devolve, programa retorno ou encerra. O telefone inválido é devolvido à revisão e o mesmo número fica indisponível até correção.
 - Solicitação explícita de não contato fica registrada em consentimentos de comunicações (recusado), encerra o caso e remove o acesso de WhatsApp/abordagem; não encaminhar para recuperação. O cadastro não é apagado por esse ato. Permissões e unidades são verificadas no servidor.
-- Comparecimento encaminha para a futura recepção/ficha; o módulo 06 ainda não foi implementado. O check-in exige a permissão efetiva de edição da recepção.
+- Comparecimento encaminha para a recepção/ficha (módulo 06). O check-in exige a permissão efetiva de edição da recepção.
 - Histórico de contatos e ações atômicas com usuário, horário, justificativa, encaminhamento e visitas anteriores. Ações são registradas em agenda_eventos; consultas respeitam RLS.
 - Banco: aplicar db/05-agendamentos.sql e db/05-agendamentos-ajustes.sql na ordem apenas em ambientes com o banco da etapa 04 e sem as migrações equivalentes. Em produção ambas já foram aplicadas. db/05-teste-transacional.sql valida capacidade, reagendamento, recuperação por outro usuário e bloqueio de contatos com dados sintéticos e rollback; não deixa cadastros.
 - Testes: node tests/agendamentos.test.mjs e node tests/agendamentos-flow.test.mjs, além dos testes anteriores. Validação de navegador com conta autorizada no GitHub Pages permanece necessária.
@@ -63,3 +63,14 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Ficha pública em `ficha.html#TOKEN` (token aleatório, hash no banco, validade de 2 horas, uso único). Não usa sessão do funcionário.
 - A recepção confere a ficha e o responsável de menores; o avaliador atribuído inicia, registra medidas e conclui. Fechamento sinaliza encaminhamento ao contrato (sem criar contrato). O retorno é registrado com data para continuidade comercial.
 - Importar `db/06-recepcao.sql` antes de publicar os arquivos.
+
+
+## Etapa 07 — Atendimento, negociação e fechamento
+
+- Menu Operação → Atendimento e negociação. Recepção encaminha o candidato liberado para o consultor designado; a ficha, anotações e histórico de contatos são reutilizados.
+- Catálogo em Gestão APP → Catálogo de serviços: usa os serviços existentes, categoria, descrição, valor de referência opcional e ativação/inativação. Sem exclusão.
+- Proposta livre com itens de catálogo ou personalizados, quantidade, preço livre, desconto, entrada, parcelas, forma de pagamento e observações. O banco recalcula os totais e preserva as versões (substituída/recusada/aceita). Fechamento exige proposta vigente; para menores, confirmação do responsável.
+- Acompanhamento com justificativa e data futura. Perdas são encaminhadas a outro profissional de supervisão (superior elegível ou fila); a recuperação requer assumir o caso. Solicitações de não contato interrompem abordagens. O fechamento indica continuidade para contratos, sem emitir contrato ou lançar pagamento.
+- Permissões: consultor de atendimento, gestor e administrador podem atender; supervisor, gestor e administrador podem recuperar; somente administração gerencia catálogo. Escopo da unidade e atribuição são verificados no servidor. Indicadores consideram o início do atendimento no período; pendências continuam visíveis.
+- O banco usa tabelas privadas com RLS e RPCs autorizadas, sem dados de candidatos no repositório público. Migração incremental e teste SQL transacional são mantidos na gestão privada (migração aplicada no projeto APP-ONE-TALENTS).
+- Testes: `node tests/negociacao-flow.test.mjs` e suíte existente. Teste no banco com registros sintéticos e rollback validou fila, permissões, revisões, cálculo de preço, transferência e fechamento. Valide a interface com uma conta autorizada após a publicação.

@@ -1,4 +1,5 @@
 import * as api from './auth.js?v=0.4.1';
+import {renderCatalogo} from './negociacao.js?v=0.5.0';
 const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node};
 const add=(parent,...children)=>{parent.append(...children);return parent};
 const btn=(text,cls,action)=>{const b=e('button',cls,text);b.type='button';b.addEventListener('click',action);return b};
@@ -8,9 +9,9 @@ const can=(c,p)=>c.permissions.has(p);
 const isAdmin=c=>c.roles.some(x=>x.nome==='administrador');
 export const roleLabels={administrador:'Administrador',gestor:'Gestor',supervisor:'Supervisor',captador:'Captador',agendador:'Agendador',recepcionista:'Recepção',avaliador:'Consultor de atendimento',comercial:'Comercial',operacional:'Operacional',administrativo:'Administrativo'};
 const roleName=r=>roleLabels[r?.nome]||r?.nome||'—';
-const permLabels={captacao:'Captação',agendamentos:'Agendamentos',contatos:'Contatos',atendimentos:'Atendimentos',recepcao:'Recepção',talentos:'Talentos',clientes:'Clientes',oportunidades:'Oportunidades',trabalhos:'Trabalhos',escalas:'Escalas',propostas:'Propostas',dashboard:'Dashboard',relatorios:'Relatórios',auditoria:'Histórico',notificacoes:'Notificações',usuarios:'Usuários',configuracoes:'Configurações'};
+const permLabels={captacao:'Captação',agendamentos:'Agendamentos',contatos:'Contatos',atendimentos:'Atendimentos',negociacao:'Negociação comercial',recepcao:'Recepção',talentos:'Talentos',clientes:'Clientes',oportunidades:'Oportunidades',trabalhos:'Trabalhos',escalas:'Escalas',propostas:'Propostas',dashboard:'Dashboard',relatorios:'Relatórios',auditoria:'Histórico',notificacoes:'Notificações',usuarios:'Usuários',configuracoes:'Configurações'};
 export const scopeLabels={perfil:'Padrão dos perfis',proprios:'Somente registros próprios',equipe:'Próprios e da equipe subordinada',todos:'Todos das unidades autorizadas'};
-export const customizableCodes=new Set(['captacao.visualizar','captacao.cadastrar','captacao.editar','agendamentos.visualizar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','contatos.visualizar','contatos.cadastrar','contatos.editar','recepcao.visualizar','recepcao.editar','dashboard.visualizar','notificacoes.visualizar','notificacoes.editar']);
+export const customizableCodes=new Set(['captacao.visualizar','captacao.cadastrar','captacao.editar','agendamentos.visualizar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','contatos.visualizar','contatos.cadastrar','contatos.editar','recepcao.visualizar','recepcao.editar','dashboard.visualizar','notificacoes.visualizar','notificacoes.editar','negociacao.visualizar','negociacao.editar','negociacao.recuperar']);
 const actionLabels={visualizar:'Visualizar',cadastrar:'Cadastrar',editar:'Editar',recuperar:'Recuperar'};
 export function effectivePermissions(ids,bindings,permissions,overrides={}){
  const selected=new Set(ids),permitted=new Set(bindings.filter(x=>x.ativo!==false&&selected.has(x.perfil_id)).map(x=>x.permissao_id));
@@ -43,7 +44,7 @@ export async function renderGestao(root,c,navigate){
  const admin=isAdmin(c),mayEdit=admin&&can(c,'usuarios.editar'),mayCreate=admin&&can(c,'usuarios.cadastrar');
  const tabs=e('div','cap-tabs'),body=e('div','mg-body');root.append(tabs,body);
  let tab='usuarios',generation=0;
- const tabsList=[...(can(c,'usuarios.visualizar')?[['usuarios','Usuários'],['perfis','Perfis e permissões']]:[]),...(admin&&can(c,'configuracoes.visualizar')?[['configuracoes','Configurações']]:[]),...(can(c,'auditoria.visualizar')?[['historico','Histórico']]:[])];
+ const tabsList=[...(can(c,'usuarios.visualizar')?[['usuarios','Usuários'],['perfis','Perfis e permissões']]:[]),...(admin&&can(c,'configuracoes.visualizar')?[['configuracoes','Configurações'],['catalogo','Catálogo de serviços']]:[]),...(can(c,'auditoria.visualizar')?[['historico','Histórico']]:[])];
  if(!tabsList.length){body.append(notice('Seu perfil não possui acesso a esta área.'));return}
  tab=tabsList[0][0];
  let dataset=null;
@@ -70,6 +71,7 @@ export async function renderGestao(root,c,navigate){
    if(tab==='usuarios')users();
    else if(tab==='perfis')profiles();
    else if(tab==='configuracoes')await settings(current);
+   else if(tab==='catalogo')await renderCatalogo(body,{...c,active:()=>c.active()&&generation===current});
    else await history(current);
   }catch{if(c.active()&&generation===current)body.replaceChildren(notice('Não foi possível carregar a área. Atualize e tente novamente.'),btn('Tentar novamente','secondary',()=>draw()))}
  }
@@ -130,7 +132,7 @@ export async function renderGestao(root,c,navigate){
   const updatePerms=()=>{
    const admin=isSelectedAdmin(),ext=isSelectedExternal(),inherited=new Set(effectivePermissions([...roleSet],dataset.bindings,dataset.permissions).map(p=>p.codigo));
    scope.input.disabled=admin||ext;personalSection.hidden=admin;
-   scopeHelp.textContent=admin?'Administradores mantêm acesso integral protegido.':ext?'Captadores externos acessam apenas os próprios registros. Para a equipe, atribua um perfil interno.':'O escopo afeta a captação e os agendamentos. Próprios inclui registros criados ou atribuídos; equipe inclui subordinados diretos e indiretos. Todos respeita as unidades autorizadas.';
+   scopeHelp.textContent=admin?'Administradores mantêm acesso integral protegido.':ext?'Captadores externos acessam apenas os próprios registros. Para a equipe, atribua um perfil interno.':'O escopo afeta a captação, os agendamentos e a supervisão das negociações. Próprios inclui registros criados ou atribuídos; equipe inclui subordinados diretos e indiretos. Todos respeita as unidades autorizadas.';
    matrix.replaceChildren();
    for(const module of [...new Set(dataset.permissions.filter(p=>customizableCodes.has(p.codigo)).map(p=>p.modulo))].sort()){
     const block=add(e('div','mg-individual-group'),e('h4','',permLabels[module]||module));

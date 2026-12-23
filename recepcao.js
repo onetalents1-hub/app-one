@@ -101,13 +101,15 @@ export async function renderRecepcao(root,ctx,navigate){
    }
    if(stage==='aguardando_atendimento'){
     if(edit){const f=field('Encaminhar para',{options:[['','Selecione o profissional'],...team.map(t=>[t.id,t.nome])],value:v.profissional_id});box.append(add(el('div','filterbar'),f.wrap,button('Encaminhar','primary',()=>{if(!f.node.value){box.append(message('Selecione o profissional.'));return}run(box,'encaminhar',v.id,{profissional_id:f.node.value})})))}
-    if(own&&can(ctx,'atendimentos.editar')&&can(ctx,'atendimentos.cadastrar'))box.append(button('Iniciar meu atendimento','primary',()=>run(box,'iniciar',v.id)));
+    if(own&&can(ctx,'negociacao.editar'))box.append(button('Abrir atendimento comercial','primary',()=>navigate('atendimento',v.id,unit)));
+    else if(own&&can(ctx,'atendimentos.editar')&&can(ctx,'atendimentos.cadastrar'))box.append(button('Iniciar meu atendimento','primary',()=>run(box,'iniciar',v.id)));
    }
    if(stage==='em_atendimento'||stage==='concluido'){
     box.append(el('p','cap-help','Início: '+fmt(v.inicio)+' · Término: '+fmt(v.fim)));
     if(can(ctx,'atendimentos.visualizar')){
-     const pf=formFields(v.produtor||{},false,true,!canEval),f=add(el('form','rec-form'),pf.container);box.append(f);
-     if(canEval){
+     const pf=formFields(v.produtor||{},false,true,!canEval||can(ctx,'negociacao.editar')),f=add(el('form','rec-form'),pf.container);box.append(f);
+     if(canEval&&can(ctx,'negociacao.editar')){box.append(button('Continuar atendimento comercial','primary',()=>navigate('atendimento',v.id,unit)))}
+     else if(canEval){
       const result=field('Resultado',{options:[['','Selecione'],...Object.entries(LABEL_RESULT)],required:true}),why=field('Justificativa / observações',{type:'textarea',maxLength:2000}),next=field('Próximo contato',{type:'datetime-local'});
       result.node.addEventListener('change',()=>{why.node.required=!!result.node.value&&result.node.value!=='fechamento';next.node.required=result.node.value==='retorno';next.wrap.hidden=result.node.value!=='retorno'});next.wrap.hidden=true;
       const finish=el('button','primary','Concluir atendimento');finish.type='submit';

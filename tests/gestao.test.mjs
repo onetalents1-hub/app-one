@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const code=readFileSync(new URL('../gestao.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/,'');
-const {effectivePermissions,roleLabels}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {effectivePermissions,roleLabels}=await import('../gestao.js?v=0.5.0');
 const perms=[{id:'a',codigo:'captacao.cadastrar',modulo:'captacao',ativo:true},{id:'b',codigo:'agendamentos.visualizar',modulo:'agendamentos',ativo:true},{id:'c',codigo:'usuarios.editar',modulo:'usuarios',ativo:false}];
 const bindings=[{perfil_id:'captador',permissao_id:'a',ativo:true},{perfil_id:'agendador',permissao_id:'b',ativo:true},{perfil_id:'agendador',permissao_id:'a',ativo:true},{perfil_id:'agendador',permissao_id:'c',ativo:true}];
 assert.deepEqual(effectivePermissions(['captador'],bindings,perms).map(p=>p.id),['a']);
