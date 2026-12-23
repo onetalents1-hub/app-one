@@ -1,0 +1,41 @@
+begin;
+do $test$
+declare
+ administrador uuid; unidade uuid; perfil_captador uuid; perfil_agendador uuid; perfil_supervisor uuid;
+ funcionario uuid:=gen_random_uuid(); dados jsonb; denied boolean;
+begin
+ select u.id into administrador from public.usuarios u join public.usuarios_perfis up on up.usuario_id=u.id and up.ativo join public.perfis p on p.id=up.perfil_id and p.ativo where u.ativo and p.nome='administrador' limit 1;
+ select id into unidade from public.unidades where ativo limit 1;
+ select id into perfil_captador from public.perfis where nome='captador';
+ select id into perfil_agendador from public.perfis where nome='agendador';
+ select id into perfil_supervisor from public.perfis where nome='supervisor';
+ if administrador is null or unidade is null or perfil_supervisor is null then raise exception 'Prerequisites missing'; end if;
+ insert into auth.users(id,email) values(funcionario,'qa-'||funcionario||'@app-one.invalid');
+ perform set_config('request.jwt.claim.sub',administrador::text,true);
+ if not public.one_gestao_autorizada('criar') then raise exception 'Administrator creation denied'; end if;
+ dados:=jsonb_build_object('nome_completo','QA funcionário','cargo','QA','perfis',jsonb_build_array(perfil_captador,perfil_agendador),'unidades',jsonb_build_array(unidade),'unidade_principal',unidade,'ativo',true,'superior_id',administrador);
+ perform public.one_gestao_salvar(funcionario,dados,true);
+ if (select count(*) from public.usuarios_perfis where usuario_id=funcionario and ativo)<>2 or not exists(select 1 from public.usuarios_unidades where usuario_id=funcionario and unidade_principal and ativo) then raise exception 'Membership setup failed'; end if;
+ if not exists(select 1 from public.historico where usuario_id=administrador and tabela='usuarios' and registro_id=funcionario and acao='INSERT') then raise exception 'Actor audit missing'; end if;
+ perform set_config('request.jwt.claim.sub',funcionario::text,true);
+ if public.one_gestao_autorizada('criar') or public.one_gestao_autorizada('editar') then raise exception 'Non-administrator allowed'; end if;
+ denied:=false;
+ begin perform public.one_gestao_salvar(administrador,dados,false); exception when others then if SQLERRM like 'ONE:%' then denied:=true; else raise; end if; end;
+ if not denied then raise exception 'Non-administrator write allowed'; end if;
+ perform set_config('request.jwt.claim.sub',administrador::text,true);
+ denied:=false;
+ begin perform public.one_gestao_salvar(administrador,dados,false); exception when others then if SQLERRM like 'ONE:%' then denied:=true; else raise; end if; end;
+ if not denied then raise exception 'Self modification allowed'; end if;
+ dados:=dados||jsonb_build_object('perfis',jsonb_build_array(perfil_supervisor));
+ perform public.one_gestao_salvar(funcionario,dados,false);
+ perform set_config('request.jwt.claim.sub',funcionario::text,true);
+ if not app_privado.tem_permissao('agendamentos.recuperar') or not app_privado.one_equipe_captacao() then raise exception 'Supervisor role not effective'; end if;
+ perform set_config('request.jwt.claim.sub',administrador::text,true);
+ perform public.one_gestao_registrar_senha(funcionario);
+ if not exists(select 1 from public.historico where usuario_id=administrador and registro_id=funcionario and dados_novos->>'evento'='Redefinição de senha') then raise exception 'Password event missing'; end if;
+ perform public.one_gestao_salvar(funcionario,dados||'{"ativo":false}'::jsonb,false);
+ perform set_config('request.jwt.claim.sub',funcionario::text,true);
+ if app_privado.usuario_ativo() or app_privado.tem_permissao('agendamentos.recuperar') then raise exception 'Inactive access allowed'; end if;
+ perform set_config('request.jwt.claim.sub','',true);
+end $test$;
+rollback;

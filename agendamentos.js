@@ -1,5 +1,5 @@
-import * as api from './auth.js?v=0.3.0';
-import {age,today,external,formatPhone} from './captacao.js?v=0.3.0';
+import * as api from './auth.js?v=0.4.0';
+import {age,today,external,formatPhone} from './captacao.js?v=0.4.0';
 const TZ='America/Sao_Paulo';
 const STATUS={nova_captacao:'Nova captação',aguardando_contato:'Aguardando contato',em_contato:'Em contato',sem_retorno:'Aguardando resposta',agendado:'Agendado',reagendado:'Reagendado',confirmado:'Confirmado',compareceu:'Compareceu',nao_compareceu:'Não compareceu',sem_interesse:'Recusou / desistiu',contato_invalido:'Telefone inválido',encerrado:'Encerrado',contratado:'Contratado',convertido_em_talento:'Convertido em talento',cancelado:'Cancelado'};
 const REC={pendente:'Aguardando supervisor',em_analise:'Em recuperação',reabordar:'Reabordagem programada',recuperada:'Recuperado',devolvida:'Devolvido ao agendamento',encerrada:'Encerrado'};

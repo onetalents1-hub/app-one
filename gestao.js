@@ -1,0 +1,171 @@
+import * as api from './auth.js?v=0.4.0';
+const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node};
+const add=(parent,...children)=>{parent.append(...children);return parent};
+const btn=(text,cls,action)=>{const b=e('button',cls,text);b.type='button';b.addEventListener('click',action);return b};
+const panel=title=>add(e('section','panel mg-panel'),e('h2','cap-panel-title',title));
+const notice=(text,ok=false)=>e('div','message'+(ok?' ok':''),text);
+const can=(c,p)=>c.permissions.has(p);
+const isAdmin=c=>c.roles.some(x=>x.nome==='administrador');
+export const roleLabels={administrador:'Administrador',gestor:'Gestor',supervisor:'Supervisor',captador:'Captador',agendador:'Agendador',recepcionista:'Recepção',avaliador:'Consultor de atendimento',comercial:'Comercial',operacional:'Operacional',administrativo:'Administrativo'};
+const roleName=r=>roleLabels[r?.nome]||r?.nome||'—';
+const permLabels={captacao:'Captação',agendamentos:'Agendamentos',contatos:'Contatos',atendimentos:'Atendimentos',recepcao:'Recepção',talentos:'Talentos',clientes:'Clientes',oportunidades:'Oportunidades',trabalhos:'Trabalhos',escalas:'Escalas',propostas:'Propostas',dashboard:'Dashboard',relatorios:'Relatórios',auditoria:'Histórico',notificacoes:'Notificações',usuarios:'Usuários',configuracoes:'Configurações'};
+export function effectivePermissions(ids,bindings,permissions){
+ const selected=new Set(ids),permitted=new Set(bindings.filter(x=>x.ativo!==false&&selected.has(x.perfil_id)).map(x=>x.permissao_id));
+ return permissions.filter(x=>x.ativo!==false&&permitted.has(x.id)).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+}
+function field(label,type,value='',required=false,extra={}){
+ const wrap=e('label','mg-field');const input=e(type==='textarea'?'textarea':'input');
+ if(type!=='textarea')input.type=type;
+ input.value=value??'';input.required=required;Object.assign(input,extra);
+ wrap.append(e('span','',label),input);return {wrap,input};
+}
+function pick(label,options,value=''){
+ const wrap=e('label','mg-field'),input=e('select');
+ for(const [id,name] of options){let o=e('option','',name);o.value=id;input.append(o)}
+ input.value=value;wrap.append(e('span','',label),input);return {wrap,input};
+}
+function check(text,value,selected,fn){
+ const l=e('label','mg-check'),i=e('input');i.type='checkbox';i.value=value;i.checked=selected;i.addEventListener('change',fn??(()=>{}));return add(l,i,e('span','',text));
+}
+function table(heads,rows){
+ const t=e('table','user-table');t.append(add(e('thead'),add(e('tr'),...heads.map(s=>e('th','',s)))));
+ const body=e('tbody');rows.forEach(row=>body.append(add(e('tr'),...row.map(x=>typeof x==='string'?e('td','',x):add(e('td'),x)))));return add(e('div','table-wrap'),add(t,body));
+}
+async function imageAsJpeg(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('Selecione uma foto JPEG, PNG ou WebP de até 8 MB.');
+ const bitmap=await createImageBitmap(file);try{const c=document.createElement('canvas'),scale=Math.min(1,320/Math.max(bitmap.width,bitmap.height));c.width=Math.max(1,Math.round(bitmap.width*scale));c.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bitmap,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',.75);if(data.length>180000)throw Error('A foto é muito grande.');return data}finally{bitmap.close()}
+}
+export async function renderGestao(root,c,navigate){
+ root.append(add(e('header','page-heading'),add(e('div'),e('h1','','Gestão APP'),e('p','muted','Gerencie funcionários, perfis de acesso e configurações.'))));
+ const admin=isAdmin(c),mayEdit=admin&&can(c,'usuarios.editar'),mayCreate=admin&&can(c,'usuarios.cadastrar');
+ const tabs=e('div','cap-tabs'),body=e('div','mg-body');root.append(tabs,body);
+ let tab='usuarios',generation=0;
+ const tabsList=[...(can(c,'usuarios.visualizar')?[['usuarios','Usuários'],['perfis','Perfis e permissões']]:[]),...(admin&&can(c,'configuracoes.visualizar')?[['configuracoes','Configurações']]:[]),...(can(c,'auditoria.visualizar')?[['historico','Histórico']]:[])];
+ if(!tabsList.length){body.append(notice('Seu perfil não possui acesso a esta área.'));return}
+ tab=tabsList[0][0];
+ let dataset=null;
+ async function load(){
+  const [people,roles,links,units,members,permissions,bindings]=await Promise.all([
+   api.rows('usuarios',{select:'id,nome_completo,email,telefone,email_contato,cargo,data_inicio,superior_id,ativo,observacoes',order:'nome_completo.asc',limit:'1000'}),
+   api.rows('perfis',{select:'id,nome,descricao,ativo',order:'nome.asc'}),
+   api.rows('usuarios_perfis',{select:'usuario_id,perfil_id,ativo',ativo:'eq.true'}),
+   api.rows('unidades',{select:'id,nome,ativo',ativo:'eq.true',order:'nome.asc'}),
+   api.rows('usuarios_unidades',{select:'usuario_id,unidade_id,unidade_principal,ativo',ativo:'eq.true'}),
+   api.rows('permissoes',{select:'id,codigo,modulo,descricao,ativo',ativo:'eq.true'}),
+   api.rows('perfis_permissoes',{select:'perfil_id,permissao_id,ativo',ativo:'eq.true',limit:'1000'})
+  ]);
+  return {people,roles,links,units,members,permissions,bindings};
+ }
+ function drawTabs(){tabs.replaceChildren(...tabsList.map(([id,label])=>btn(label,'cap-tab'+(tab===id?' active':''),()=>{tab=id;draw()})))}
+ async function draw(message=''){
+  const current=++generation;drawTabs();body.replaceChildren(e('p','empty','Carregando…'));
+  try{
+   if(tab==='usuarios'||tab==='perfis')dataset=await load();
+   if(!c.active()||current!==generation)return;
+   body.replaceChildren();
+   if(message)body.append(notice(message,true));
+   if(tab==='usuarios')users();
+   else if(tab==='perfis')profiles();
+   else if(tab==='configuracoes')await settings(current);
+   else await history(current);
+  }catch{if(c.active()&&generation===current)body.replaceChildren(notice('Não foi possível carregar a área. Atualize e tente novamente.'),btn('Tentar novamente','secondary',()=>draw()))}
+ }
+ function memberships(user){return dataset.links.filter(x=>x.usuario_id===user.id).map(x=>x.perfil_id)}
+ function users(){
+  const p=panel('Funcionários'),tools=e('div','mg-toolbar'),search=field('Buscar funcionário','search'),status=pick('Situação',[['','Todos'],['ativo','Ativos'],['inativo','Inativos']],'');
+  const list=e('div');tools.append(search.wrap,status.wrap);if(mayCreate)tools.append(btn('+ Novo funcionário','primary',()=>openForm(null)));
+  p.append(tools,list);body.append(p);
+  function refresh(){
+   const q=search.input.value.trim().toLocaleLowerCase('pt-BR'),filter=status.input.value;
+   const found=dataset.people.filter(u=>[u.nome_completo,u.email,u.cargo].some(v=>String(v??'').toLocaleLowerCase('pt-BR').includes(q))&&(!filter||(filter==='ativo')===u.ativo));
+   list.replaceChildren();
+   if(!found.length){list.append(e('p','empty','Nenhum funcionário encontrado.'));return}
+   list.append(table(['Nome / usuário','Cargo','Perfis','Situação','Ações'],found.map(u=>{
+    const name=add(e('div'),e('strong','',u.nome_completo),e('small','muted mg-small',u.email.split('@')[0]));
+    const labels=memberships(u).map(id=>roleName(dataset.roles.find(r=>r.id===id))).join(', ')||'—';
+    const actions=e('div','mg-actions');
+    if(mayEdit&&u.id!==c.profile.id)actions.append(btn('Editar','secondary',()=>openForm(u)),btn('Redefinir senha','secondary',()=>passwordForm(u)));
+    else actions.append(e('small','muted',u.id===c.profile.id?'Minha conta':'Consulta'));
+    return [name,u.cargo||'—',labels,e('span','status-pill'+(u.ativo?' active-pill':''),u.ativo?'Ativo':'Inativo'),actions];
+   })));
+  }
+  search.input.addEventListener('input',refresh);status.input.addEventListener('change',refresh);refresh();
+ }
+ async function openForm(u){
+  const current=++generation;body.replaceChildren(e('p','empty','Carregando cadastro…'));
+  let photo='';
+  if(u){try{const [row]=await api.rows('usuarios',{select:'foto',id:'eq.'+u.id});photo=row?.foto||''}catch{if(c.active()&&current===generation)body.replaceChildren(notice('Não foi possível carregar a foto.'),btn('Voltar','secondary',()=>draw()));return}}
+  if(!c.active()||current!==generation)return;
+  const p=panel(u?'Editar funcionário':'Novo funcionário'),f=e('form','mg-form'),grid=e('div','mg-grid');
+  const fields={
+   nome_completo:field('Nome completo *','text',u?.nome_completo,true,{maxLength:150}),
+   login:field('Nome de usuário *','text',u?.email.split('@')[0],true,{maxLength:64,readOnly:!!u,autocomplete:'off',pattern:'[a-zA-Z0-9][a-zA-Z0-9._\\-]{1,63}'}),
+   cargo:field('Cargo ou função *','text',u?.cargo,true,{maxLength:100}),
+   telefone:field('Telefone','tel',u?.telefone,false,{maxLength:40}),
+   email_contato:field('E-mail de contato','email',u?.email_contato,false,{maxLength:200}),
+   data_inicio:field('Data de início','date',u?.data_inicio),
+   superior_id:pick('Superior responsável',[['','Nenhum'],...dataset.people.filter(x=>x.ativo&&x.id!==u?.id).map(x=>[x.id,x.nome_completo])],u?.superior_id||''),
+   ativo:pick('Situação',[['true','Ativo'],['false','Inativo']],u?.ativo===false?'false':'true')
+  };
+  let secret,confirm;
+  if(!u){secret=field('Senha inicial *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'});confirm=field('Confirmar senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'});}
+  grid.append(...Object.values(fields).map(x=>x.wrap));if(secret)grid.append(secret.wrap,confirm.wrap);
+  const observations=field('Observações','textarea',u?.observacoes,false,{maxLength:4000,rows:3});
+  const roleSet=new Set(u?memberships(u):[]);
+  const oldUnits=u?dataset.members.filter(x=>x.usuario_id===u.id):[];
+  const unitSet=new Set(u?oldUnits.map(x=>x.unidade_id):dataset.units.length===1?[dataset.units[0].id]:[]);
+  let principal=oldUnits.find(x=>x.unidade_principal)?.unidade_id||([...unitSet][0]||'');
+  const roleBox=e('div','mg-options'),unitBox=e('div','mg-options'),permissionsView=e('div','mg-permissions'),unitPrincipal=e('div');
+  const updatePerms=()=>{const perms=effectivePermissions([...roleSet],dataset.bindings,dataset.permissions);permissionsView.replaceChildren(e('strong','',perms.length+' permissões vinculadas aos perfis'),e('p','muted','O servidor também aplica as regras da função e da unidade.'),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))))};
+  dataset.roles.filter(r=>r.ativo).forEach(r=>roleBox.append(check(roleName(r),r.id,roleSet.has(r.id),event=>{event.target.checked?roleSet.add(r.id):roleSet.delete(r.id);updatePerms()})));
+  function updatePrincipal(){if(!unitSet.has(principal))principal=[...unitSet][0]||'';const pr=pick('Unidade principal *',[['','Selecione'],...dataset.units.filter(x=>unitSet.has(x.id)).map(x=>[x.id,x.nome])],principal);pr.input.required=true;pr.input.addEventListener('change',()=>{principal=pr.input.value});unitPrincipal.replaceChildren(pr.wrap)}
+  dataset.units.forEach(unit=>unitBox.append(check(unit.nome,unit.id,unitSet.has(unit.id),event=>{event.target.checked?unitSet.add(unit.id):unitSet.delete(unit.id);updatePrincipal()})));updatePrincipal();updatePerms();
+  const photoField=field('Foto do funcionário','file','',false,{accept:'image/jpeg,image/png,image/webp'}),preview=e('div','mg-photo'),photoError=e('p','muted');let photoBusy=false;
+  function updatePhoto(){preview.replaceChildren();if(photo){let img=e('img','mg-avatar');img.src=photo;img.alt='Foto do funcionário';preview.append(img,btn('Remover foto','secondary',()=>{photo='';photoField.input.value='';updatePhoto()}))}}
+  updatePhoto();photoField.input.addEventListener('change',async()=>{if(!photoField.input.files[0])return;photoBusy=true;photoError.textContent='Processando foto…';try{photo=await imageAsJpeg(photoField.input.files[0]);photoError.textContent='';updatePhoto()}catch(err){photoError.textContent=err.message;photoField.input.value=''}finally{photoBusy=false}});
+  const status=e('div','message');status.hidden=true;status.role='status';const submit=e('button','primary',u?'Salvar alterações':'Cadastrar funcionário');submit.type='submit';
+  f.append(grid,e('h3','','Perfis de acesso *'),e('p','muted','Selecione todas as funções exercidas pelo funcionário.'),roleBox,permissionsView,e('h3','','Unidades autorizadas *'),unitBox,unitPrincipal,photoField.wrap,preview,photoError,observations.wrap,status,add(e('div','actions'),submit,btn('Cancelar','secondary',()=>draw())));
+  p.append(f);body.replaceChildren(p);
+  f.addEventListener('submit',async ev=>{
+   ev.preventDefault();status.hidden=false;status.className='message';
+   if(!roleSet.size||!unitSet.size||!principal){status.textContent='Selecione ao menos um perfil e uma unidade principal.';return}
+   if(photoBusy){status.textContent='Aguarde o processamento da foto.';return}
+   if(secret&&secret.input.value!==confirm.input.value){status.textContent='As senhas não coincidem.';return}
+   const dados={...Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='login').map(([k,v])=>[k,v.input.value])),ativo:fields.ativo.input.value==='true',observacoes:observations.input.value,perfis:[...roleSet],unidades:[...unitSet],unidade_principal:principal,foto:photo};
+   if(u&&!dados.ativo&&u.ativo&&!window.confirm('Desativar o acesso deste funcionário? O histórico será preservado.'))return;
+   submit.disabled=true;status.hidden=true;
+   try{if(u)await api.rpc('one_gestao_salvar',{p_usuario:u.id,p_dados:dados,p_novo:false});else await api.manageUser({acao:'criar',login:api.normalizeUsername(fields.login.input.value),senha:secret.input.value,dados});if(secret){secret.input.value='';confirm.input.value=''}if(c.active()&&current===generation)await draw(u?'Cadastro atualizado.':'Funcionário cadastrado e login criado.')}
+   catch(err){status.hidden=false;status.textContent=err.message||'Não foi possível salvar.'}
+   finally{submit.disabled=false}
+  });
+ }
+ function passwordForm(u){
+  const current=++generation,p=panel('Redefinir senha'),form=e('form','mg-form'),a=field('Nova senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'}),b=field('Confirmar nova senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'}),msg=e('div','message'),save=e('button','primary','Redefinir senha');msg.hidden=true;msg.role='status';save.type='submit';
+  form.append(e('p','',u.nome_completo+' · '+u.email.split('@')[0]),e('p','muted','A senha atual não será exibida. Transmita a nova senha em particular e peça a troca em Minha conta.'),a.wrap,b.wrap,msg,add(e('div','actions'),save,btn('Cancelar','secondary',()=>draw())));
+  p.append(form);body.replaceChildren(p);form.addEventListener('submit',async ev=>{ev.preventDefault();msg.hidden=false;if(a.input.value!==b.input.value){msg.textContent='As senhas não coincidem.';return}save.disabled=true;try{const result=await api.manageUser({acao:'senha',id:u.id,senha:a.input.value});a.input.value=b.input.value='';if(c.active()&&current===generation)draw(result.aviso||'Senha redefinida.')}catch(err){msg.textContent=err.message}finally{save.disabled=false}});
+ }
+ function profiles(){
+  const p=panel('Perfis de acesso');for(const role of dataset.roles.filter(x=>x.ativo)){
+   const perms=effectivePermissions([role.id],dataset.bindings,dataset.permissions),detail=e('details','mg-detail');
+   detail.append(e('summary','',roleName(role)+' · '+perms.length+' permissões'),e('p','muted',role.descricao||''),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))));p.append(detail);
+  }body.append(p,e('p','notice','Os perfis podem ser combinados por funcionário. Ajustes individuais de cada ação e escopo personalizado serão liberados após a revisão das regras de segurança dos módulos.'));
+ }
+ async function settings(current){
+  const p=panel('Configurações gerais'),config=await api.rows('configuracoes',{select:'chave,valor,descricao'});
+  if(!c.active()||current!==generation)return;
+  const tz=config.find(x=>x.chave==='fuso_horario');
+  p.append(add(e('div','list-row'),e('strong','','Fuso horário de operação'),e('span','',String(tz?.valor||'America/Sao_Paulo'))));
+  if(can(c,'agendamentos.visualizar'))p.append(add(e('div','list-row'),add(e('div'),e('strong','','Horários e capacidade de agenda'),e('small','','Dias, duração, capacidade, motivos e bloqueios')),btn('Abrir agendamentos','secondary',()=>navigate('agendamentos'))));
+  body.append(p);
+ }
+ async function history(current){
+  const records=await api.rows('historico',{select:'id,usuario_id,tabela,registro_id,acao,dados_novos,data_hora',order:'data_hora.desc',limit:'100'});
+  const people=can(c,'usuarios.visualizar')?await api.rows('usuarios',{select:'id,nome_completo'}):[];
+  if(!c.active()||current!==generation)return;
+  const p=panel('Últimas 100 atividades autorizadas'),name=id=>people.find(x=>x.id===id)?.nome_completo||(id?'Usuário':'Sistema');
+  const operations={INSERT:'Cadastro',UPDATE:'Alteração',DELETE:'Exclusão'};
+  if(records.length)p.append(table(['Data e hora','Responsável','Área','Operação'],records.map(x=>[new Date(x.data_hora).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),name(x.usuario_id),x.tabela.replaceAll('_',' '),x.dados_novos?.evento||operations[x.acao]||x.acao])));
+  else p.append(e('p','empty','Nenhuma atividade disponível.'));body.append(p);
+ }
+ await draw();
+}

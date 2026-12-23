@@ -1,4 +1,4 @@
-import * as api from './auth.js?v=0.3.0';
+import * as api from './auth.js?v=0.4.0';
 
 const TZ='America/Sao_Paulo';
 const STATUS={
@@ -10,7 +10,7 @@ const STATUS={
 const INTERESSES=[['indefinido','Ainda não definido'],['modelo','Modelo'],['book_fotografico','Book fotográfico'],['trabalhos_eventos','Trabalhos e eventos'],['outro','Outro']];
 const TIPOS=[['supermercado','Supermercado'],['shopping','Shopping'],['evento','Evento'],['comercio','Comércio'],['via_publica','Via pública'],['outro','Outros']];
 const UFS='AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
-const INTERNAL=new Set(['administrador','gestor','agendador','recepcionista','avaliador']);
+const INTERNAL=new Set(['administrador','gestor','agendador','recepcionista','avaliador','supervisor']);
 const can=(c,...codes)=>codes.some(x=>c.permissions.has(x));
 export const internal=c=>c.roles.some(r=>INTERNAL.has(r.nome));
 export const external=c=>c.roles.some(r=>r.nome==='captador')&&!internal(c);

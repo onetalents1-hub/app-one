@@ -54,7 +54,7 @@ globalThis.fetch=async(url,o)=>{
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.3.0');const mod=await import('../agendamentos.js?v=0.3.0');await api.login('qa','senha-teste');
+const api=await import('../auth.js?v=0.4.0');const mod=await import('../agendamentos.js?v=0.4.0');await api.login('qa','senha-teste');
 const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
 const search=fn=>descend(root).find(fn);
 const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);

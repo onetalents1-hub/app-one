@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const code=readFileSync(new URL('../gestao.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/,'');
+const {effectivePermissions,roleLabels}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const perms=[{id:'a',codigo:'captacao.cadastrar',modulo:'captacao',ativo:true},{id:'b',codigo:'agendamentos.visualizar',modulo:'agendamentos',ativo:true},{id:'c',codigo:'usuarios.editar',modulo:'usuarios',ativo:false}];
+const bindings=[{perfil_id:'captador',permissao_id:'a',ativo:true},{perfil_id:'agendador',permissao_id:'b',ativo:true},{perfil_id:'agendador',permissao_id:'a',ativo:true},{perfil_id:'agendador',permissao_id:'c',ativo:true}];
+assert.deepEqual(effectivePermissions(['captador'],bindings,perms).map(p=>p.id),['a']);
+assert.deepEqual(effectivePermissions(['captador','agendador'],bindings,perms).map(p=>p.id),['b','a']);
+assert.deepEqual(effectivePermissions([],bindings,perms),[]);
+assert.equal(roleLabels.supervisor,'Supervisor');
+assert.equal(roleLabels.administrativo,'Administrativo');
+const sql=readFileSync(new URL('../db/12-gestao.sql',import.meta.url),'utf8');
+assert.match(sql,/p_usuario=ator/);assert.match(sql,/revoke insert,update,delete/);assert.match(sql,/auth.uid\(\)/);
+const fn=readFileSync(new URL('../supabase/functions/one-usuarios/index.ts',import.meta.url),'utf8');
+assert.match(fn,/one_gestao_autorizada/);assert.match(fn,/auth\/v1\/user/);assert.match(fn,/SUPABASE_SERVICE_ROLE_KEY/);assert.doesNotMatch(code,/SERVICE_ROLE_KEY/);
+console.log('PASS: união de perfis, permissões ativas e verificações de segurança do módulo.');

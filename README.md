@@ -1,14 +1,14 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.3.0 (Etapa 05 — Agendamentos e recuperação).
+Sistema interno de gestão, versão 0.4.0 (Etapa 12 — Gestão APP, primeira entrega).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
 - Backend: projeto Supabase APP-ONE-TALENTS. Somente a chave publicável é utilizada no navegador.
-- Login: nome de usuário normalizado, associado ao identificador técnico `usuario@app-one.invalid` no Supabase Auth. Não há cadastro público no APP. O administrador deve desativar novos cadastros no painel Auth e provisionar contas manualmente até a interface administrativa ser concluída.
+- Login: nome de usuário normalizado, associado ao identificador técnico `usuario@app-one.invalid` no Supabase Auth. Não há cadastro público no APP. Novos cadastros públicos devem permanecer desativados no painel Auth; contas são provisionadas apenas por administradores na Gestão APP.
 - Para vincular uma conta Auth ao APP, o administrador cria o usuário e os vínculos ativos com perfil e unidade no banco. A entrada exige os três componentes: autenticação, usuário ativo e permissões válidas.
 - A senha é gerenciada pelo Supabase Auth, nunca armazenada nas tabelas do aplicativo. Para redefinição, procure o administrador.
-- O dashboard usa RLS e contagens autorizadas. As etapas operacionais, gestão completa de usuários, contratos e taxas de conversão serão implementadas separadamente.
+- O dashboard usa RLS e contagens autorizadas. As etapas operacionais, configuração fina de permissões, contratos e taxas de conversão serão implementadas separadamente.
 - A PWA armazena somente arquivos públicos da interface no cache do service worker. Os imports e arquivos de entrada têm a versão da publicação na URL; ao publicar, atualize as versões no HTML, módulos, service worker e testes. Login e dados exigem internet.
 
 ## Desenvolvimento
@@ -39,3 +39,11 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Histórico de contatos e ações atômicas com usuário, horário, justificativa, encaminhamento e visitas anteriores. Ações são registradas em agenda_eventos; consultas respeitam RLS.
 - Banco: aplicar db/05-agendamentos.sql e db/05-agendamentos-ajustes.sql na ordem apenas em ambientes com o banco da etapa 04 e sem as migrações equivalentes. Em produção ambas já foram aplicadas. db/05-teste-transacional.sql valida capacidade, reagendamento, recuperação por outro usuário e bloqueio de contatos com dados sintéticos e rollback; não deixa cadastros.
 - Testes: node tests/agendamentos.test.mjs e node tests/agendamentos-flow.test.mjs, além dos testes anteriores. Validação de navegador com conta autorizada no GitHub Pages permanece necessária.
+
+## Gestão APP (etapa 12, primeira entrega operacional)
+- Cadastro e edição de funcionários, com login técnico imutável, senha inicial, cargo, contato, data de início, superior, unidades, múltiplos perfis, foto opcional e observações. O próprio administrador não pode alterar seu acesso, e alterações de contas são atômicas. Desativação preserva registros; as políticas existentes exigem usuário ativo.
+- Criação e redefinição de senha são feitas pela Edge Function `one-usuarios`, validando a identidade e a permissão de administrador. O navegador usa somente a chave publicável. Não é possível consultar a senha atual. Entregue a senha inicial por canal privado e recomende a troca em Minha conta.
+- Perfis Supervisor e Administrativo adicionados aos anteriores; as permissões são a união dos perfis ativos atribuídos. Mantêm-se as restrições de perfil e unidade já existentes. Edição individual de cada ação e personalização de escopo de registros exigem revisão das políticas e RPCs dos módulos e não estão liberadas nesta primeira entrega. O superior é cadastral, ainda não altera o encaminhamento automático da recuperação.
+- Configurações: consulta do fuso e acesso ao controle de agenda existente. Histórico: consulta das atividades autorizadas com usuário, data e operação. Alterações de cadastro são auditadas pelos gatilhos já existentes; redefinição de senha registra somente o evento, não o segredo.
+- Banco: `db/12-gestao.sql`. Edge Function: `supabase/functions/one-usuarios/index.ts` (verificação explícita de identidade e autorização no código; configuração de deploy verify_jwt=false). Deploy da função antes de publicar a interface. Os cadastros públicos de Auth devem permanecer desativados.
+- Testes: `node tests/gestao.test.mjs` e toda a suíte anterior. O teste de login e cadastro real com conta autorizada ainda deve ser executado no site publicado.

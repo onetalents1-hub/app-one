@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=0.3.0';
+import { CONFIG } from './config.js?v=0.4.0';
 const STORAGE='one.auth.v1';
 let session=null, persistent=false, refreshing=null;
 const safeStorage=(type)=>{try{return window[type]}catch{return null}};
@@ -18,7 +18,7 @@ export function normalizeUsername(username){const normalized=username.trim().toL
 export function emailFor(username){return normalizeUsername(username)+'@'+CONFIG.loginDomain}
 async function request(path,{method='GET',body,token,headers={},signal}={}){
   const response=await fetch(CONFIG.url+path,{method,cache:'no-store',credentials:'omit',signal,headers:{apikey:CONFIG.key,...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
-  if(!response.ok){const err=new Error('Não foi possível concluir a solicitação.');err.status=response.status;throw err}
+  if(!response.ok){const details=await response.json().catch(()=>({}));const safe=typeof details?.message==='string'&&details.message.startsWith('ONE: ')?details.message.slice(5):'Não foi possível concluir a solicitação.';const err=new Error(safe);err.status=response.status;throw err}
   return response;
 }
 export async function login(username,password,remember=false){
@@ -73,3 +73,11 @@ export async function updateRows(table,params,body){
  return r.json();
 }
 
+
+// Administrative Auth operations are executed by the protected Edge Function.
+export async function manageUser(body){
+ const response=await fetch(CONFIG.url+'/functions/v1/one-usuarios',{method:'POST',cache:'no-store',credentials:'omit',headers:{apikey:CONFIG.key,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(data.erro||'Não foi possível concluir a operação administrativa.');
+ return data;
+}
