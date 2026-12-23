@@ -1,0 +1,81 @@
+// Lightweight DOM and API contract simulation. No connection or real customer data.
+import assert from 'node:assert/strict';
+const storage=()=>({m:new Map(),getItem(k){return this.m.get(k)||null},setItem(k,v){this.m.set(k,v)},removeItem(k){this.m.delete(k)}});
+globalThis.window={sessionStorage:storage(),localStorage:storage()};
+globalThis.sessionStorage=window.sessionStorage;globalThis.localStorage=window.localStorage;
+class T {
+ constructor(text){this.nodeValue=String(text);this.parentNode=null}
+ get textContent(){return this.nodeValue} get isConnected(){return this.parentNode?.isConnected||false}
+}
+class N{
+ constructor(tag){this.tagName=tag.toUpperCase();this._children=[];this.parentNode=null;this.hidden=false;this.disabled=false;this.checked=false;this.value='';this.listeners={};this.className='';this.dataset={};this.name='';this.attributes={}}
+ get isConnected(){return this===root||this.parentNode?.isConnected||false}
+ get firstChild(){return this._children[0]}
+ get lastChild(){return this._children.at(-1)}
+ get children(){return this._children.filter(n=>n instanceof N)}
+ insertBefore(n,ref){const i=this._children.indexOf(ref);n.parentNode=this;if(i<0)this._children.push(n);else this._children.splice(i,0,n)}
+ prepend(n){this.insertBefore(n,this.firstChild)}
+ get textContent(){return this._children.map(x=>x.textContent).join('')}
+ set textContent(s){this.replaceChildren(new T(s))}
+ append(...children){for(let c of children){if(typeof c==='string')c=new T(c);c.parentNode=this;this._children.push(c)}}
+ replaceChildren(...children){for(const c of this._children)c.parentNode=null;this._children=[];this.append(...children)}
+ setAttribute(k,v){this.attributes[k]=String(v)}
+ addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)}
+ async fire(k){for(const fn of this.listeners[k]||[])await fn({preventDefault(){}});await new Promise(r=>setTimeout(r,0))}
+ querySelectorAll(s){const tags=s.split(',').map(t=>t.trim().toUpperCase());return descend(this).filter(x=>tags.some(t=>t.startsWith('.')?x.className.toUpperCase().split(' ').includes(t.slice(1)):t===x.tagName))}
+ querySelector(s){return this.querySelectorAll(s)[0]||null}
+ reportValidity(){return true}
+ scrollIntoView(){} focus(){}
+ reset(){for(const n of this.querySelectorAll('input,select,textarea')){n.value=n.tagName==='SELECT'?(n._children[0]?.value||''):'';n.checked=false}}
+ remove(){if(this.parentNode){const p=this.parentNode;p._children=p._children.filter(x=>x!==this);this.parentNode=null}}
+}
+function descend(n){return n._children.flatMap(x=>x instanceof N?[x,...descend(x)]:[])}
+const root=new N('main');globalThis.document={createElement:t=>new N(t)};
+const user='qa',unit='unit',cap='capture',sup='second';
+const reasons=[{id:'reason',codigo:'custos',nome:'Receio de custos',destino:'recuperacao',ativo:true},{id:'stop',codigo:'nao_contatar',nome:'Solicitou não receber novos contatos',destino:'bloqueio',ativo:true}];
+let candidate={id:cap,unidade_id:unit,captador_id:user,status:'nova_captacao',data_captacao:'2026-12-23T12:00:00Z',pessoa:{id:'p',nome_completo:'Pessoa Teste',data_nascimento:'2000-01-01',telefone:'15999999990'},local:{nome_local:'Local Teste'},agendamentos:[],recuperacoes:[]};
+let rec=null,actions=[];
+globalThis.fetch=async(url,o)=>{
+ const path=new URL(url).pathname.split('/').at(-1),body=o.body?JSON.parse(o.body):null;let data=[];
+ if(o.method==='HEAD')return new Response(null,{status:200,headers:{'content-range':'0-0/1'}});
+ if(path==='token')data={access_token:'qa',refresh_token:'test',expires_in:3600};
+ else if(path==='agenda_motivos')data=reasons;
+ else if(path==='consultar_equipe')data=[{id:user,nome_completo:'Administrador Teste'},{id:sup,nome_completo:'Supervisor Teste'}];
+ else if(path==='captacoes')data=[candidate];
+ else if(path==='agenda_recuperacoes')data=rec?[{...rec,captacao:candidate}]:[];
+ else if(path==='agenda_contato')data={disponivel:true,telefone:'5515999999990',menor:false};
+ else if(path==='agenda_horarios')data=[{hora:'10:00',inicio:'2027-01-04T13:00:00+00:00',capacidade:2,ocupados:0,bloqueado:false,passado:false}];
+ else if(path==='agenda_configuracoes')data=[{unidade_id:unit,dias:[1,2,3,4,5],inicio:'09:00:00',fim:'18:00:00',duracao:30,capacidade:2}];
+ else if(path==='agenda_acao'){
+  actions.push(body);if(body.p_acao==='agendar'){candidate={...candidate,status:'agendado',agendamentos:[{id:'appt',status:'agendado',data_hora_agendamento:body.p_dados.horario,duracao_minutos:30,created_at:'2026-12-23T12:00:00Z'}]}}
+  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:null};candidate={...candidate,status:'sem_interesse',agendamentos:[],recuperacoes:[rec]}}
+  if(body.p_acao==='assumir'){rec={...rec,status:'em_analise',supervisor_id:user};candidate={...candidate,recuperacoes:[rec]}}
+  data={ok:true,mensagem:'Teste confirmado'};
+ }
+ return Response.json(data);
+};
+const api=await import('../auth.js?v=0.3.0');const mod=await import('../agendamentos.js?v=0.3.0');await api.login('qa','senha-teste');
+const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
+const search=fn=>descend(root).find(fn);
+const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);
+const label=t=>search(n=>n.tagName==='LABEL'&&n.textContent.startsWith(t))?.children[0];
+const fill=(t,v)=>{const n=label(t);assert(n,'Missing field: '+t);n.value=v};
+await mod.renderAgenda(root,context);
+assert.match(root.textContent,/Pessoa Teste/);
+await button('Abrir atendimento').fire('click');
+await button('Preparar WhatsApp').fire('click');
+assert.match(search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp').href,/^https:\/\/wa.me\//);
+await button('Agendar visita').fire('click');
+fill('Horário','2027-01-04T13:00:00+00:00');
+await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10));
+assert.equal(actions.at(-1).p_acao,'agendar');assert.match(root.textContent,/Visita:/);
+await button('Abrir atendimento').fire('click');
+await button('Cancelou / desistiu').fire('click');fill('Motivo','reason');fill('Justificativa / observações','Objeção fictícia');
+await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10));
+assert.equal(actions.at(-1).p_acao,'cancelar');assert.match(root.textContent,/Aguardando supervisor/);
+await button('Recuperação').fire('click');assert.match(root.textContent,/Fila do supervisor/);
+await button('Abrir atendimento').fire('click');await button('Assumir recuperação').fire('click');await new Promise(r=>setTimeout(r,10));assert.equal(actions.at(-1).p_acao,'assumir');
+await button('Calendário').fire('click');assert.match(root.textContent,/10:00/);
+fill('Visualização','mes');await label('Visualização').fire('change');assert(search(n=>n.className.includes('ag-month')));
+await button('Configurações').fire('click');assert.equal(label('Capacidade por horário').value,'2');
+console.log('PASS: DOM simulado — agendamento, mensagem manual, cancelamento, recuperação, calendário e configuração.');

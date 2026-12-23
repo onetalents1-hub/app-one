@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {calendarRange,addDays,dayOf,whatsappHref,contactMessage,agendaAllowed} from '../agendamentos.js';
+assert.deepEqual(calendarRange('2026-12-23','semana'),{start:'2026-12-21',end:'2026-12-28'});
+assert.deepEqual(calendarRange('2026-12-23','mes'),{start:'2026-12-01',end:'2027-01-01'});
+assert.deepEqual(calendarRange('2026-12-23','dia'),{start:'2026-12-23',end:'2026-12-24'});
+assert.equal(addDays('2026-12-31',1),'2027-01-01');
+assert.equal(dayOf('2026-12-24T01:30:00Z'),'2026-12-23');
+assert.equal(whatsappHref('invalid','oi'),null);
+assert.equal(whatsappHref('5515999999999','Olá'), 'https://wa.me/5515999999999?text=Ol%C3%A1');
+assert.match(contactMessage('Nome fictício',true,null,false),/responsável por Nome/);
+assert.match(contactMessage('Nome fictício',false,'2026-12-23T13:00:00Z'),/confirmar sua visita/);
+assert.match(contactMessage('Nome fictício',false,null,true),/esclarecer suas dúvidas/);
+assert(!agendaAllowed({roles:[{nome:'captador'}],permissions:new Set(['agendamentos.visualizar'])}));
+assert(agendaAllowed({roles:[{nome:'agendador'}],permissions:new Set(['agendamentos.visualizar'])}));
+console.log('PASS: calendário, horários locais, WhatsApp manual, contato com responsável e perfis.');

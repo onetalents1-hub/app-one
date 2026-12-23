@@ -48,3 +48,27 @@
 
 /* Daily WhatsApp list */
 .cap-export{display:grid;gap:12px;margin:0 0 18px}.cap-export>.cap-wa-button{justify-self:start}.cap-wa-button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border:1px solid #206649;border-radius:8px;background:#206649;color:white;padding:10px 15px;font-size:13px;font-weight:650;text-decoration:none;text-align:center}.cap-wa-button:hover{background:#185339}.cap-export-preview{display:grid;gap:12px;background:#f8faf9;border:1px solid #dce9e0;border-radius:10px;padding:16px}.cap-export-preview h3{font-size:16px}.cap-export-date{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.cap-export-date .cap-field{flex:1;max-width:220px;min-width:140px}.cap-export-result{display:grid;gap:10px;min-width:0}.cap-export-result textarea{min-height:180px;max-height:380px;resize:vertical;white-space:pre-wrap;color:#222;background:white;line-height:1.5}.cap-export-actions{display:flex;flex-wrap:wrap;gap:8px}.cap-wa-link{display:inline-flex;align-items:center;text-decoration:none}.cap-export-preview .empty{padding:8px 0}@media(max-width:560px){.cap-export>.cap-wa-button{justify-self:stretch}.cap-export-preview{padding:12px}.cap-export-actions>*{flex:1 1 150px}.cap-export-date .cap-field{max-width:none}}
+
+
+/* Agenda ONE — mantém a identidade monocromática e os controles da captação. */
+.ag-body{max-width:1180px}.ag-panel{min-width:0}.ag-records{display:grid;gap:12px}
+.ag-warning{background:#fff3dc;color:#80550c}.ag-danger{background:#fae9e8;color:#9a3733}
+.ag-due{font-size:13px;color:#555}.ag-overdue{color:#a03c32;font-weight:650}
+.ag-detail{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:13px}
+.ag-detail .notice{margin:0}.ag-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ag-actions button{min-height:43px}.ag-history{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.ag-history h3,.ag-edit h3{font-size:16px}.ag-event{display:grid;gap:5px;border-left:2px solid #c9c9c9;padding:8px 0 8px 12px}
+.ag-event strong{font-size:12px;color:#555}.ag-log{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.ag-log summary{cursor:pointer;font-weight:650;font-size:13px}.ag-log .ag-event{margin-top:10px}
+.ag-calendar-nav{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.ag-calendar-nav .cap-field{min-width:145px;flex:1}.ag-calendar-nav button{min-height:45px}
+.ag-calendar{display:grid;gap:10px}.ag-slot{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;border-bottom:1px solid var(--line);padding:12px 0;align-items:start}
+.ag-slot-time{display:grid;gap:5px}.ag-slot-time strong{font-size:18px}.ag-slot-time .muted{font-size:12px}
+.ag-slot-body{display:grid;gap:8px;justify-items:start;min-width:0}.ag-slot-body .cap-record{width:100%}
+.ag-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.ag-day{border:1px solid var(--line);border-radius:8px;background:#fff;color:#171717;min-height:100px;display:flex;flex-direction:column;text-align:left;align-items:start;justify-content:start;gap:7px;padding:10px;font:inherit;overflow-wrap:anywhere;min-width:0}
+.ag-day:hover{border-color:#777;background:#f7f7f7}.ag-day strong{font-size:13px}.ag-day .muted,.ag-day small,.ag-day-name{font-size:11px;line-height:1.5}.ag-today{border:2px solid #333}
+.ag-day-name{border-top:1px solid #eee;padding-top:5px}.ag-day-check{display:inline-flex;align-items:center;gap:7px;margin-right:14px;margin-bottom:8px}
+.ag-day-check input{width:17px;height:17px}.ag-body .cap-record+.cap-record{margin-top:8px}
+@media(max-width:1050px){.ag-calendar-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:650px){.ag-calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-month{grid-template-columns:repeat(3,minmax(0,1fr))}.ag-slot{grid-template-columns:62px minmax(0,1fr);gap:8px}.ag-slot-time strong{font-size:16px}.ag-actions>*{flex:1 1 135px}.ag-calendar-nav>*{flex:1 1 120px}.ag-day{padding:8px;min-height:82px}}

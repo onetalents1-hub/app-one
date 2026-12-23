@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js?v=0.2.4';
+import { CONFIG } from './config.js?v=0.3.0';
 const STORAGE='one.auth.v1';
 let session=null, persistent=false, refreshing=null;
 const safeStorage=(type)=>{try{return window[type]}catch{return null}};
@@ -68,7 +68,8 @@ export async function insertRow(table,body){
  return r.json();
 }
 export async function updateRows(table,params,body){
- if(!/^[a-z][a-z0-9_]*$/.test(table)||!params?.id)throw Error('Operação inválida.');
+ if(!/^[a-z][a-z0-9_]*$/.test(table)||!(params?.id||(table==='agenda_configuracoes'&&params?.unidade_id)))throw Error('Operação inválida.');
  const r=await request('/rest/v1/'+table+'?'+new URLSearchParams(params),{method:'PATCH',token:await token(),body,headers:{Prefer:'return=representation'}});
  return r.json();
 }
+

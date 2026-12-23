@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.2.4 (Etapa 04 — Captação).
+Sistema interno de gestão, versão 0.3.0 (Etapa 05 — Agendamentos e recuperação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -22,7 +22,20 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Telefones de captação e edição usam máscara brasileira com DDD, 8 ou 9 dígitos, e são gravados apenas com números. Listagens exibem o formato padronizado, preservando links para WhatsApp.
 - Minhas captações: busca, período, local, status, tipo, paginação, indicadores e contato pelo WhatsApp. `minhas_captacoes` e `resumo_minhas_captacoes` aplicam o escopo do usuário no servidor. O último local permanece selecionado enquanto a sessão está aberta.
 - Lista diária de WhatsApp em Minhas captações: consulta própria por data, prévia no padrão Nome/Idade/Telefone/Responsável/Local/Obs, reabordagens identificadas nas observações, contatos indisponíveis omitidos; compartilhamento manual sem API (cópia integral de listas longas).
-- Administração: cadastro, edição e inativação de locais. Equipe interna: carteira, status e correções permitidas pelo banco. Solicitações de correção possuem histórico próprio.
+- Administração: cadastro, edição e inativação de locais. Equipe interna: carteira e correções permitidas pelo banco. Mudanças operacionais de status são feitas pelo módulo de agendamentos. Solicitações de correção possuem histórico próprio.
 - A captação não cria registros de consentimento nem presume autorização de uso de imagem. A formalização de uso de imagem/divulgação fica para a contratação. Antes de usar dados reais, a agência deve validar a base legal, o aviso de privacidade, o atendimento de direitos e os prazos de retenção, com atenção especial ao melhor interesse de menores. Contatos inativos ou com restrições já registradas permanecem indisponíveis.
-- Unificação de cadastros similares, correção de nascimento e ajuste integrado dos dados de responsáveis legais não são automáticos nesta versão. Agendamentos e contratos terão módulos específicos; a captação acompanha o status.
+- Unificação de cadastros similares, correção de nascimento e ajuste integrado dos dados de responsáveis legais não são automáticos nesta versão. Agendamentos têm módulo próprio; a captação acompanha o status. Ficha presencial e contratos serão implementados nas próximas etapas.
 - Testes locais: `node tests/auth.test.mjs` e `node tests/captacao.test.mjs` e `node tests/captacao-flow.test.mjs` (DOM e API simuladas), além de `node tests/sw.test.mjs` (cache e revalidação). A validação ponta a ponta no ambiente publicado deverá ser feita com contas autorizadas e cadastros fictícios.
+
+
+## Agendamentos e recuperação (etapa 05)
+- Central de contatos: carteira original de captação, pesquisa por nome/telefone e filtros de status, unidade, local, captador, responsável e período. As reabordagens de captação apontam para o cadastro original.
+- WhatsApp manual: convite, confirmação e recuperação; a mensagem é editável, e o envio não é marcado como realizado automaticamente. Menores: contato somente pelo telefone vinculado ao responsável legal. O resultado e o próximo retorno são registrados separadamente.
+- Agenda diária, semanal e mensal. Capacidade simultânea validada no banco com trava por unidade, horários alinhados à configuração e verificação de bloqueios. Agendador e profissional de recepção/atendimento podem ser diferentes. Reagendamentos preservam o registro anterior.
+- Agenda inicial configurada provisoriamente para segunda a sexta, 09h às 18h, 30 minutos e uma vaga simultânea. Administrador deve ajustar dias, duração e capacidade reais; alterações/bloqueios não cancelam visitas existentes. Motivos administrativos personalizáveis.
+- Recusa/desistência/ausência exige motivo e justificativa; vai à fila de recuperação técnica. Permissão agendamentos.recuperar atribuída inicialmente a gestor e administrador, com análise obrigatoriamente por outro usuário. Supervisor assume um caso, agenda, devolve, programa retorno ou encerra. O telefone inválido é devolvido à revisão e o mesmo número fica indisponível até correção.
+- Solicitação explícita de não contato fica registrada em consentimentos de comunicações (recusado), encerra o caso e remove o acesso de WhatsApp/abordagem; não encaminhar para recuperação. O cadastro não é apagado por esse ato. Permissões e unidades são verificadas no servidor.
+- Comparecimento encaminha para a futura recepção/ficha; o módulo 06 ainda não foi implementado. O check-in pode ser registrado pela recepção, gestão ou administração.
+- Histórico de contatos e ações atômicas com usuário, horário, justificativa, encaminhamento e visitas anteriores. Ações são registradas em agenda_eventos; consultas respeitam RLS.
+- Banco: aplicar db/05-agendamentos.sql e db/05-agendamentos-ajustes.sql na ordem apenas em ambientes com o banco da etapa 04 e sem as migrações equivalentes. Em produção ambas já foram aplicadas. db/05-teste-transacional.sql valida capacidade, reagendamento, recuperação por outro usuário e bloqueio de contatos com dados sintéticos e rollback; não deixa cadastros.
+- Testes: node tests/agendamentos.test.mjs e node tests/agendamentos-flow.test.mjs, além dos testes anteriores. Validação de navegador com conta autorizada no GitHub Pages permanece necessária.

@@ -1,4 +1,4 @@
-import * as api from './auth.js?v=0.2.4';
+import * as api from './auth.js?v=0.3.0';
 
 const TZ='America/Sao_Paulo';
 const STATUS={
@@ -375,7 +375,7 @@ async function teamCaptures(root,c){
     if(row.captacao_original_id&&originalStatuses.has(row.captacao_original_id))card.append(e('p','cap-help','Cadastro original: '+labelStatus(originalStatuses.get(row.captacao_original_id))));
     if(!available)card.append(e('p','cap-help','Contato indisponível: cadastro inativo ou restrição registrada. Consulte a administração.'));
     if(can(c,'captacao.editar')){
-     const actions=e('div','actions');actions.append(btn('Alterar status','secondary',()=>editStatus(card,c,row,()=>load(page))));
+     const actions=e('div','actions');if(can(c,'agendamentos.visualizar')){const a=e('a','secondary cap-wa-link','Abrir agendamentos');a.href='#agendamentos';actions.append(a);}
      if(a!==null&&a>=18)actions.append(btn('Corrigir cadastro','secondary',()=>editPerson(card,c,person,()=>load(page))));
      else actions.append(btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.id)));
      card.append(actions);
@@ -393,7 +393,6 @@ function inlineEditor(card,c,fields,action,after){
  const message=e('div','message');message.hidden=true;const b=e('button','primary','Salvar');b.type='submit';form.append(grid,message,add(e('div','actions'),b,btn('Cancelar','secondary',()=>form.remove())));card.append(form);
  form.addEventListener('submit',async ev=>{ev.preventDefault();if(b.disabled)return;b.disabled=true;try{const result=await action();if(!result?.length)throw Error('Sem confirmação');if(current(c,card))await after()}catch{if(current(c,card))showError(message,'Não foi possível confirmar a alteração. Confira a permissão e os dados.')}finally{b.disabled=false}});
 }
-function editStatus(card,c,row,after){const status=field('Status da abordagem',{options:Object.entries(STATUS),value:row.status,required:true});inlineEditor(card,c,[status],()=>api.updateRows('captacoes',{id:'eq.'+row.id},{status:val(status)}),after)}
 function editPerson(card,c,p,after){
  const name=field('Nome completo',{required:true,max:200,value:p.nome_completo,wide:true});
  const phone=field('Telefone / WhatsApp',{type:'tel',required:true,value:p.telefone||'',wide:true});
@@ -440,3 +439,4 @@ export async function renderCaptadorDashboard(root,c,navigate){
  let seq=0;async function load(){const id=++seq;body.replaceChildren(e('p','empty','Consultando…'));try{const data=await api.rpc('resumo_minhas_captacoes',{...periodRange(val(period)),p_local:null});if(current(c,root)&&id===seq)body.replaceChildren(summaryCards(data))}catch{if(current(c,root)&&id===seq)body.replaceChildren(msg('Não foi possível consultar os indicadores.'))}}
  period.input.addEventListener('change',load);await load();
 }
+

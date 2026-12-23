@@ -43,7 +43,7 @@ globalThis.fetch=async(url,o)=>{
  if(path.endsWith('/captacoes_solicitacoes_correcao'))return Response.json([{id:'fake-correction'}]);
  return Response.json([]);
 };
-const api=await import('../auth.js?v=0.2.4');const mod=await import('../captacao.js?v=0.2.4');await api.login('teste','ficticia',false);
+const api=await import('../auth.js?v=0.3.0');const mod=await import('../captacao.js?v=0.3.0');await api.login('teste','ficticia',false);
 const context={profile:{id:user,nome_completo:'Captadora fictícia'},permissions:new Set(['captacao.visualizar','captacao.cadastrar']),units:[{id:unit,nome:'Sorocaba'}],roles:[{nome:'captador'}],active:()=>true};
 const find=(predicate)=>descend(root).find(predicate);
 const input=name=>find(n=>n.name===name);
@@ -116,3 +116,4 @@ setLabel('Nome do estabelecimento','Local teste');setLabel('Tipo','evento');
 await form().fire('submit');
 assert(requests.some(([path,method,body])=>path.endsWith('/locais_captacao')&&method==='POST'&&body.nome_local==='Local teste'));
 console.log('PASS: fluxo simulado de captação de menor, duplicidade, reabordagem, telefone compartilhado, consulta própria, correção e local administrativo.');
+
