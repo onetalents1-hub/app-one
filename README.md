@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.1.0 (Etapa 03).
+Sistema interno de gestão, versão 0.2.0 (Etapa 04 — Captação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -15,3 +15,12 @@ Sistema interno de gestão, versão 0.1.0 (Etapa 03).
 Sirva a raiz em HTTP local para testar a interface e HTTPS para usar a PWA. Não inclua credenciais administrativas ou dados pessoais neste repositório público.
 
 Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs`. O login real deve ser validado no site publicado com uma conta autorizada.
+
+
+## Módulo de captação
+- Nova captação: formulário com cálculo de idade, local ativo, dados do responsável de menor, autorização e comprovação referenciada. O registro usa a operação atômica `registrar_captacao`; duplicidade exata não cria pessoa nova e reabordagens preservam o histórico.
+- Minhas captações: busca, período, local, status, tipo, paginação, indicadores e contato pelo WhatsApp. `minhas_captacoes` e `resumo_minhas_captacoes` aplicam o escopo do usuário no servidor. O último local permanece selecionado enquanto a sessão está aberta.
+- Administração: cadastro, edição e inativação de locais. Equipe interna: carteira, status e correções permitidas pelo banco. Solicitações de correção possuem histórico próprio.
+- Não utilize dados reais antes de validar o aviso de privacidade, a forma de comprovação e os prazos de retenção. O formulário registra a referência da autorização; não representa um mecanismo autônomo de comprovação.
+- Unificação de cadastros similares, correção de nascimento e ajuste integrado dos dados de responsáveis legais não são automáticos nesta versão. Agendamentos e contratos terão módulos específicos; a captação acompanha o status.
+- Testes locais: `node tests/auth.test.mjs` e `node tests/captacao.test.mjs` e `node tests/captacao-flow.test.mjs` (DOM e API simuladas). A validação ponta a ponta no ambiente publicado deverá ser feita com contas autorizadas e cadastros fictícios.

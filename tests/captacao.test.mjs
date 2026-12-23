@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {age,periodRange,normalizePhone,whatsappUrl,internal,external} from '../captacao.js';
+const now=new Date('2026-12-23T12:00:00Z');
+assert.equal(age('2008-12-23',now),18);
+assert.equal(age('2008-12-24',now),17);
+assert.equal(age('2026-12-24',now),null);
+assert.equal(age('2025-02-30',now),null);
+assert.equal(age('',now),null);
+assert.deepEqual(periodRange('semana',now),{p_inicio:'2026-12-21',p_fim:'2026-12-23'});
+assert.deepEqual(periodRange('mes',now),{p_inicio:'2026-12-01',p_fim:'2026-12-23'});
+assert.deepEqual(periodRange('anterior',now),{p_inicio:'2026-11-01',p_fim:'2026-11-30'});
+assert.equal(normalizePhone('+55 (15) 99999-9990'),'15999999990');
+assert.equal(whatsappUrl('15999999990'),'https://wa.me/5515999999990');
+assert.equal(whatsappUrl('x'),null);
+assert.equal(external({roles:[{nome:'captador'}]}),true);
+assert.equal(external({roles:[{nome:'captador'},{nome:'gestor'}]}),false);
+assert.equal(internal({roles:[{nome:'agendador'}]}),true);
+console.log('PASS: idade, períodos, telefone/WhatsApp e perfis.');

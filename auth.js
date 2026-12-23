@@ -54,3 +54,21 @@ export async function count(table,params={}){
   const r=await request('/rest/v1/'+table+'?'+new URLSearchParams({select:'id',...params}),{method:'HEAD',token:await token(),headers:{Prefer:'count=exact',Range:'0-0'}});
   const result=r.headers.get('content-range')?.split('/').pop();if(result==null||result==='*'||!Number.isFinite(Number(result)))throw Error('Contagem indisponível');return Number(result);
 }
+
+
+// All calls reuse the authenticated session; no administrative key is used.
+export async function rpc(name,body={}){
+ if(!/^[a-z][a-z0-9_]*$/.test(name))throw Error('Operação inválida.');
+ const r=await request('/rest/v1/rpc/'+name,{method:'POST',token:await token(),body});
+ return r.json();
+}
+export async function insertRow(table,body){
+ if(!/^[a-z][a-z0-9_]*$/.test(table))throw Error('Operação inválida.');
+ const r=await request('/rest/v1/'+table,{method:'POST',token:await token(),body,headers:{Prefer:'return=representation'}});
+ return r.json();
+}
+export async function updateRows(table,params,body){
+ if(!/^[a-z][a-z0-9_]*$/.test(table)||!params?.id)throw Error('Operação inválida.');
+ const r=await request('/rest/v1/'+table+'?'+new URLSearchParams(params),{method:'PATCH',token:await token(),body,headers:{Prefer:'return=representation'}});
+ return r.json();
+}
