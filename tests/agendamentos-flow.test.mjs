@@ -48,13 +48,13 @@ globalThis.fetch=async(url,o)=>{
  else if(path==='agenda_configuracoes')data=[{unidade_id:unit,dias:[1,2,3,4,5],inicio:'09:00:00',fim:'18:00:00',duracao:30,capacidade:2}];
  else if(path==='agenda_acao'){
   actions.push(body);if(body.p_acao==='agendar'){candidate={...candidate,status:'agendado',agendamentos:[{id:'appt',status:'agendado',data_hora_agendamento:body.p_dados.horario,duracao_minutos:30,created_at:'2026-12-23T12:00:00Z'}]}}
-  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:null};candidate={...candidate,status:'sem_interesse',agendamentos:[],recuperacoes:[rec]}}
+  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:user};candidate={...candidate,status:'sem_interesse',agendamentos:[],recuperacoes:[rec]}}
   if(body.p_acao==='assumir'){rec={...rec,status:'em_analise',supervisor_id:user};candidate={...candidate,recuperacoes:[rec]}}
   data={ok:true,mensagem:'Teste confirmado'};
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.4.0');const mod=await import('../agendamentos.js?v=0.4.0');await api.login('qa','senha-teste');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.4.1');await api.login('qa','senha-teste');
 const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
 const search=fn=>descend(root).find(fn);
 const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);
@@ -74,7 +74,7 @@ await button('Cancelou / desistiu').fire('click');fill('Motivo','reason');fill('
 await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10));
 assert.equal(actions.at(-1).p_acao,'cancelar');assert.match(root.textContent,/Aguardando supervisor/);
 await button('Recuperação').fire('click');assert.match(root.textContent,/Fila do supervisor/);
-await button('Abrir atendimento').fire('click');await button('Assumir recuperação').fire('click');await new Promise(r=>setTimeout(r,10));assert.equal(actions.at(-1).p_acao,'assumir');
+await button('Abrir atendimento').fire('click');assert.match(root.textContent,/Superior designado/);assert(!button('Preparar WhatsApp'));assert(!button('Registrar contato'));await button('Assumir recuperação').fire('click');await new Promise(r=>setTimeout(r,10));assert.equal(actions.at(-1).p_acao,'assumir');
 await button('Calendário').fire('click');assert.match(root.textContent,/10:00/);
 fill('Visualização','mes');await label('Visualização').fire('change');assert(search(n=>n.className.includes('ag-month')));
 await button('Configurações').fire('click');assert.equal(label('Capacidade por horário').value,'2');

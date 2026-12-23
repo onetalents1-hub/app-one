@@ -1,4 +1,4 @@
-const VERSION='0.4.0';
+const VERSION='0.4.1';
 const CACHE='one-shell-'+VERSION;
 const versioned=path=>path+'?v='+VERSION;
 const ASSETS=['./','index.html',...['styles.css','app.js','auth.js','captacao.js','agendamentos.js','gestao.js','config.js'].map(versioned),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
