@@ -48,14 +48,16 @@ const button=label=>find(n=>n.tagName==='BUTTON'&&n.textContent===label);
 const form=()=>find(n=>n.tagName==='FORM');
 const fill=(name,v)=>input(name).value=v;
 async function makeData(date){
- fill('local',local);await input('local').fire('change');fill('nome','Talento fictício');fill('nascimento',date);await input('nascimento').fire('input');fill('telefone','15999999990');fill('versao_termo','TESTE');fill('metodo_obtencao','confirmacao_digital');fill('referencia_evidencia','TESTE-REF');input('autorizacao').checked=true;
+ fill('local',local);await input('local').fire('change');fill('nome','Talento fictício');fill('nascimento',date);await input('nascimento').fire('input');fill('telefone','15999999990');
 }
 await mod.renderCaptacao(root,context,'nova');
+for(const name of ['autorizacao','versao_termo','metodo_obtencao','referencia_evidencia'])assert.equal(input(name),undefined);
 await makeData('2015-01-01');
 assert.equal(input('responsavel').required,true);
 fill('responsavel','Responsável fictício');fill('parentesco','mae');fill('telefone_responsavel','15999999991');
 await form().fire('submit');
 assert.equal(payloads.at(-1).telefone_responsavel,'15999999991');
+for(const prop of ['autorizacao','versao_termo','metodo_obtencao','referencia_evidencia'])assert(!Object.hasOwn(payloads.at(-1),prop));
 assert.equal(payloads.at(-1).nome_responsavel,'Responsável fictício');
 assert.equal(input('local').value,local);
 assert(root.textContent.includes('Captação salva com sucesso'));

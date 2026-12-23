@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {age,periodRange,normalizePhone,whatsappUrl,internal,external} from '../captacao.js';
+import {age,periodRange,normalizePhone,whatsappUrl,internal,external,contactAvailable} from '../captacao.js';
 const now=new Date('2026-12-23T12:00:00Z');
 assert.equal(age('2008-12-23',now),18);
 assert.equal(age('2008-12-24',now),17);
@@ -16,3 +16,12 @@ assert.equal(external({roles:[{nome:'captador'}]}),true);
 assert.equal(external({roles:[{nome:'captador'},{nome:'gestor'}]}),false);
 assert.equal(internal({roles:[{nome:'agendador'}]}),true);
 console.log('PASS: idade, períodos, telefone/WhatsApp e perfis.');
+
+const granted={id:'a',tipo_consentimento:'comunicacoes',status:'concedido',data_consentimento:'2026-12-22T10:00:00Z'};
+const revoked={id:'b',tipo_consentimento:'comunicacoes',status:'revogado',data_revogacao:'2026-12-23T10:00:00Z'};
+assert(contactAvailable({ativo:true,consentimentos:[]}));
+assert(contactAvailable({ativo:true,consentimentos:[granted]}));
+assert(!contactAvailable({ativo:true,consentimentos:[granted,revoked]}));
+assert(!contactAvailable({ativo:false,consentimentos:[]}));
+assert(contactAvailable({ativo:true,consentimentos:[{...revoked,tipo_consentimento:'uso_imagem'}]}));
+console.log('PASS: contato inicial sem autorização formal e bloqueio de revogação.');

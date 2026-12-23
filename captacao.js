@@ -106,16 +106,10 @@ async function newCapture(root,c,go){
  const interesse=field('Interesse inicial',{name:'interesse',options:INTERESSES,value:'indefinido',wide:true});
  const obs=field('Observações',{name:'observacoes',type:'textarea',max:2000,wide:true,placeholder:'Somente informações necessárias para a captação'});
  grid.append(local.wrap,nome.wrap,nascimento.wrap,idade.wrap,tel.wrap,responsavel,interesse.wrap,obs.wrap);
- const consent=e('fieldset','cap-consent');consent.append(e('legend','','Registro da autorização'),e('p','cap-help','Registre uma autorização já obtida da pessoa ou do responsável. A confirmação não substitui a comprovação. Até a validação do aviso de privacidade e do processo de autorização, utilize apenas cadastros fictícios de teste.'));
- const cg=e('div','cap-fields');const versao=field('Versão do aviso de privacidade',{name:'versao_termo',required:true,max:100,placeholder:'Versão comunicada'});
- const metodo=field('Forma de obtenção',{name:'metodo_obtencao',required:true,max:100,options:[['','Selecione'],['autorizacao_escrita','Autorização escrita'],['confirmacao_digital','Confirmação digital'],['outro_documentado','Outro método documentado']]});
- const evidencia=field('Referência da comprovação',{name:'referencia_evidencia',required:true,max:500,wide:true,placeholder:'Identificador da evidência (não cole documentos ou dados sensíveis)'});
- cg.append(versao.wrap,metodo.wrap,evidencia.wrap);consent.append(cg);
- const auth=e('input');auth.type='checkbox';auth.name='autorizacao';auth.required=true;const check=add(e('label','cap-check'),auth,e('span','','Confirmo que a autorização para cadastro e contato foi obtida e registrada.'));consent.append(check);
  const message=e('div','message');message.hidden=true;message.setAttribute('role','status');const alert=e('div','cap-alert');alert.hidden=true;alert.setAttribute('role','alert');
  const submit=e('button','primary cap-submit','Salvar captação');submit.type='submit';
  const footer=add(e('div','cap-form-footer'),e('small','muted','Captadora: '+c.profile.nome_completo+' · Data e horário automáticos'),submit);
- form.append(grid,consent,message,alert,footer);p.append(form);
+ form.append(grid,e('p','cap-help','Informe à pessoa que os dados serão usados para contato e agendamento pela ONE. Se não desejar ser contatada, não faça o cadastro.'),message,alert,footer);p.append(form);
  function syncAge(){const a=age(val(nascimento));idade.input.value=a===null?'—':String(a)+' anos';const menor=a!==null&&a<18;responsavel.hidden=!menor;for(const f of [respNome,respVinculo,respTel]){f.input.required=menor;f.input.disabled=!menor;if(!menor)f.input.value=''}tel.input.required=!menor;tel.wrap.querySelector('label').firstChild.nodeValue=menor?'WhatsApp do talento (opcional)':'Telefone / WhatsApp *';}
  nascimento.input.addEventListener('input',syncAge);syncAge();
  local.input.addEventListener('change',()=>rememberLocal(c.profile.id,local.input.value));
@@ -126,8 +120,7 @@ async function newCapture(root,c,go){
   const menor=a<18;const phone=normalizePhone(val(tel));const legal=normalizePhone(val(respTel));
   if((!menor||phone)&&!/^\d{10,15}$/.test(phone))throw Error('Informe um telefone válido com DDD.');
   if(menor&&!/^\d{10,15}$/.test(legal))throw Error('Informe um telefone válido do responsável com DDD.');
-  if(!auth.checked||!val(versao)||!val(metodo)||!val(evidencia))throw Error('Registre a autorização e a referência da comprovação.');
-  return {local_captacao_id:val(local),nome_completo:val(nome),data_nascimento:val(nascimento),telefone_talento:phone||null,nome_responsavel:menor?val(respNome):null,parentesco:menor?val(respVinculo):null,telefone_responsavel:menor?legal:null,interesse_inicial:val(interesse),observacoes:val(obs),autorizacao:true,versao_termo:val(versao),metodo_obtencao:val(metodo),referencia_evidencia:val(evidencia)};
+  return {local_captacao_id:val(local),nome_completo:val(nome),data_nascimento:val(nascimento),telefone_talento:phone||null,nome_responsavel:menor?val(respNome):null,parentesco:menor?val(respVinculo):null,telefone_responsavel:menor?legal:null,interesse_inicial:val(interesse),observacoes:val(obs)};
  }
  function prompt(text,label,action){alert.replaceChildren(e('strong','','Atenção'),e('p','',text),add(e('div','actions'),btn(label,'primary',action),btn('Revisar dados','secondary',clearAlert)));alert.hidden=false;alert.scrollIntoView({block:'nearest',behavior:'smooth'})}
  async function save(data,action='nova'){
@@ -241,13 +234,13 @@ async function manageLocations(root,c){
  }
  showAdd();await load();
 }
-function authorizationValid(person){
+export function contactAvailable(person){
  const entries=person?.consentimentos||[];
  const latest={};for(const item of entries){
   const key=item.tipo_consentimento,v=Date.parse(item.data_revogacao||item.data_consentimento||'1970-01-01'),old=latest[key];
   if(!old||v>old.v||(v===old.v&&item.id>old.id))latest[key]={v,id:item.id,status:item.status};
  }
- return person?.ativo===true&&['tratamento_dados','comunicacoes'].every(k=>latest[k]?.status==='concedido');
+ return person?.ativo===true&&['tratamento_dados','comunicacoes'].every(k=>!latest[k]||latest[k].status==='concedido');
 }
 async function teamCaptures(root,c){
  if(!internal(c))return;const p=panel('Carteira da equipe');root.append(p);
@@ -275,11 +268,11 @@ async function teamCaptures(root,c){
    if(!current(c,root)||seq!==request)return;list.replaceChildren();
    for(const row of rows.slice(0,50)){
     const person=row.pessoa; if(!person)continue;
-    const a=age(person.data_nascimento),authorized=authorizationValid(person);const card=captureCard({nome_completo:person.nome_completo,idade:a,status:row.status,telefone:authorized?person.telefone:null,contato_responsavel:a!==null&&a<18,tipo:row.captacao_original_id?'reabordagem':'primeira',local_nome:row.local?localName(row.local):'',data_captacao:row.data_captacao});
+    const a=age(person.data_nascimento),available=contactAvailable(person);const card=captureCard({nome_completo:person.nome_completo,idade:a,status:row.status,telefone:available?person.telefone:null,contato_responsavel:a!==null&&a<18,tipo:row.captacao_original_id?'reabordagem':'primeira',local_nome:row.local?localName(row.local):'',data_captacao:row.data_captacao});
     card.append(e('p','cap-help','Captadora: '+(map.get(row.captador_id)||'Colaborador vinculado')+' · Interesse: '+(INTERESSES.find(t=>t[0]===row.interesse_inicial)?.[1]||'Não informado')));
     if(row.observacoes)card.append(e('p','cap-note',row.observacoes));
     if(row.captacao_original_id&&originalStatuses.has(row.captacao_original_id))card.append(e('p','cap-help','Cadastro original: '+labelStatus(originalStatuses.get(row.captacao_original_id))));
-    if(!authorized)card.append(e('p','cap-help','Contato indisponível: verifique as autorizações com a administração.'));
+    if(!available)card.append(e('p','cap-help','Contato indisponível: cadastro inativo ou restrição registrada. Consulte a administração.'));
     if(can(c,'captacao.editar')){
      const actions=e('div','actions');actions.append(btn('Alterar status','secondary',()=>editStatus(card,c,row,()=>load(page))));
      if(a!==null&&a>=18)actions.append(btn('Corrigir cadastro','secondary',()=>editPerson(card,c,person,()=>load(page))));
