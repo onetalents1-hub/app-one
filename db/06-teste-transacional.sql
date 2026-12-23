@@ -1,0 +1,55 @@
+begin;
+do $test$
+declare un uuid; loc uuid; rec uuid:=gen_random_uuid(); av uuid:=gen_random_uuid(); cap uuid:=gen_random_uuid();
+ pessoa uuid; c_id uuid; a_id uuid; v_id uuid; v2 uuid; tok text; x jsonb; q jsonb; nome text:='QA recepcao '||gen_random_uuid(); nome2 text:='QA menor '||gen_random_uuid(); tel text:='15999887766'; nasc date:='1998-06-01'; erro boolean;
+begin
+ select id into un from public.unidades where ativo limit 1;
+ select id into loc from public.locais_captacao where unidade_id=un and ativo limit 1;
+ insert into auth.users(id,email) values(rec,'qa-'||rec||'@app-one.invalid'),(av,'qa-'||av||'@app-one.invalid'),(cap,'qa-'||cap||'@app-one.invalid');
+ insert into public.usuarios(id,nome_completo,email,escopo_registros) values(rec,'QA recepcionista','qa-'||rec||'@app-one.invalid','todos'),(av,'QA avaliador','qa-'||av||'@app-one.invalid','todos'),(cap,'QA captador','qa-'||cap||'@app-one.invalid','proprios');
+ insert into public.usuarios_perfis(usuario_id,perfil_id) select rec,id from public.perfis where perfis.nome='recepcionista' union all select av,id from public.perfis where perfis.nome='avaliador' union all select cap,id from public.perfis where perfis.nome='captador';
+ insert into public.usuarios_unidades(usuario_id,unidade_id) values(rec,un),(av,un),(cap,un);
+ insert into public.pessoas(nome_completo,data_nascimento,telefone,unidade_origem_id,criado_por_id) values(nome,nasc,tel,un,rec) returning id into pessoa;
+ insert into public.captacoes(pessoa_id,unidade_id,captador_id,local_captacao_id) values(pessoa,un,rec,loc) returning id into c_id;
+ -- Arrival already confirmed in module 05; module 06 must discover and reuse it.
+ insert into public.agendamentos(captacao_id,agendador_id,data_hora_agendamento,status,data_hora_comparecimento,recepcionista_id) values(c_id,rec,now(),'compareceu',now(),rec) returning id into a_id;
+ perform set_config('request.jwt.claim.sub',rec::text,true);
+ x:=public.recepcao_lista(un,(now() at time zone 'America/Sao_Paulo')::date);
+ if not exists(select 1 from jsonb_array_elements(x->'visitas') r where r->>'agendamento_id'=a_id::text) then raise exception 'Appointment missing'; end if;
+ x:=public.recepcao_acao(un,'chegada',a_id);v_id:=(x->>'id')::uuid;
+ if v_id is null then raise exception 'Check-in failed'; end if;
+ x:=public.recepcao_acao(un,'link',v_id);tok:=x->>'token';
+ if length(tok)<>64 then raise exception 'Token generation failed'; end if;
+ -- Anonymous RPC is allow-listed, and no private table grant exists.
+ if not has_function_privilege('anon','public.recepcao_candidato(text,jsonb)','execute') or has_function_privilege('anon','public.recepcao_acao(uuid,text,uuid,jsonb)','execute') or has_table_privilege('anon','app_privado.recepcao_visitas','select') then raise exception 'Anon grant failure'; end if;
+ perform set_config('request.jwt.claim.sub','',true);
+ x:=public.recepcao_candidato(tok,null);
+ if x->>'primeiro_nome'<>'QA' or x ? 'telefone' or x ? 'produtor' then raise exception 'Public preview exposure'; end if;
+ erro:=false; begin perform public.recepcao_candidato(tok,'{"peso":"123"}'); exception when raise_exception then erro:=true; end; if not erro then raise exception 'Producer field injection accepted'; end if;
+ x:=public.recepcao_candidato(tok,'{"sexo":"Feminino","cidade":"Sorocaba","idioma":"Não"}');
+ erro:=false; begin perform public.recepcao_candidato(tok,null); exception when raise_exception then erro:=true; end; if not erro then raise exception 'Token reuse allowed'; end if;
+ perform set_config('request.jwt.claim.sub',rec::text,true);
+ x:=public.recepcao_acao(un,'validar',v_id,'{"ficha":{"cidade":"Sorocaba","idioma":"Não"}}');
+ x:=public.recepcao_acao(un,'encaminhar',v_id,jsonb_build_object('profissional_id',av));
+ erro:=false; begin perform public.recepcao_acao(un,'iniciar',v_id); exception when raise_exception then erro:=true; end; if not erro then raise exception 'Receptionist started service'; end if;
+ perform set_config('request.jwt.claim.sub',cap::text,true);
+ erro:=false; begin perform public.recepcao_lista(un,current_date); exception when raise_exception then erro:=true; end; if not erro then raise exception 'External capture access'; end if;
+ perform set_config('request.jwt.claim.sub',av::text,true);
+ x:=public.recepcao_acao(un,'iniciar',v_id);
+ x:=public.recepcao_acao(un,'avaliar',v_id,'{"produtor":{"altura":"170"}}');
+ x:=public.recepcao_acao(un,'concluir',v_id,jsonb_build_object('produtor',jsonb_build_object('altura','170'),'resultado','retorno','justificativa','QA retorno','proximo_contato',now()+interval '1 day'));
+ if not exists(select 1 from public.atendimentos where agendamento_id=a_id and data_hora_fim is not null and resultado='aguardando_retorno') then raise exception 'Attendance not concluded'; end if;
+ perform set_config('request.jwt.claim.sub',rec::text,true);
+ x:=public.recepcao_acao(un,'avulso',null,jsonb_build_object('nome',nome,'nascimento',nasc,'telefone',tel));
+ v2:=(x->>'id')::uuid;
+ if not exists(select 1 from app_privado.recepcao_visitas where id=v2 and pessoa_id=pessoa and captacao_id=c_id) then raise exception 'Existing identity not reused'; end if;
+ x:=public.recepcao_acao(un,'desistir_recepcao',v2,'{"justificativa":"QA desistiu"}');
+ x:=public.recepcao_acao(un,'avulso',null,jsonb_build_object('nome',nome2,'nascimento',(current_date-interval '12 years')::date,'telefone','15999775544'));
+ v2:=(x->>'id')::uuid;
+ erro:=false; begin perform public.recepcao_acao(un,'validar',v2,'{"ficha":{}}'); exception when raise_exception then erro:=true; end; if not erro then raise exception 'Minor without guardian validated'; end if;
+ x:=public.recepcao_acao(un,'validar',v2,'{"ficha":{"responsavel_nome":"QA legal","responsavel_parentesco":"Mãe","responsavel_telefone":"15999775544"},"responsavel_conferido":true}');
+ if not exists(select 1 from app_privado.recepcao_visitas where id=v2 and responsavel_conferido and status='aguardando_atendimento') then raise exception 'Minor validation failed'; end if;
+ perform set_config('request.jwt.claim.sub','',true);
+ raise notice 'PASS: recepcao, ficha, link, token, escopo, atendimento, retorno, cadastro reutilizado e menor.';
+end $test$;
+rollback;

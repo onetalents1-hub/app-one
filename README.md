@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.4.1 (Etapa 12 — Gestão APP, permissões individuais e recuperação hierárquica).
+Sistema interno de gestão, versão 0.4.2 (Etapa 06 — Recepção e ficha de avaliação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -55,3 +55,11 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - As migrações incrementais e testes de autorização são mantidos no ambiente privado de gestão do banco; não são publicados no repositório público.
 
 **Homologação:** a migração foi validada em PostgreSQL 17.5 descartável (PGlite), com estrutura e regras de referência e dados sintéticos, sem criar outro projeto Supabase. Testes SQL anteriores e novos passaram, inclusive comparação dos dez perfis padrão, escopos, permissões explícitas, restrições de captador externo e recuperação. Testes JS também passaram. A verificação do login e da interface em conta real permanece uma etapa de aceite após a publicação.
+
+
+## Etapa 06 — Recepção e ficha de avaliação
+
+- Recepção da agenda, chegada sem agendamento com reutilização de identidade, fila, ficha e encaminhamento.
+- Ficha pública em `ficha.html#TOKEN` (token aleatório, hash no banco, validade de 2 horas, uso único). Não usa sessão do funcionário.
+- A recepção confere a ficha e o responsável de menores; o avaliador atribuído inicia, registra medidas e conclui. Fechamento sinaliza encaminhamento ao contrato (sem criar contrato). O retorno é registrado com data para continuidade comercial.
+- Importar `db/06-recepcao.sql` antes de publicar os arquivos.

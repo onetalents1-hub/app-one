@@ -1,7 +1,7 @@
-const VERSION='0.4.1';
+const VERSION='0.4.2';
 const CACHE='one-shell-'+VERSION;
 const versioned=path=>path+'?v='+VERSION;
-const ASSETS=['./','index.html',...['styles.css','app.js','auth.js','captacao.js','agendamentos.js','gestao.js','config.js'].map(versioned),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const ASSETS=['./','index.html',...['styles.css','app.js','recepcao.js','ficha-form.js'].map(versioned),...['auth.js','captacao.js','agendamentos.js','gestao.js','config.js'].map(p=>p+'?v=0.4.1'),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 const allowed=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).href));
 const home=new URL('./',self.registration.scope).href;
 const index=new URL('index.html',self.registration.scope).href;
@@ -24,4 +24,5 @@ self.addEventListener('fetch',event=>{
   }catch{return (await caches.open(CACHE)).match(key).then(r=>r||Response.error());}
  })());
 });
+
 
