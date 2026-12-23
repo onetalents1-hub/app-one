@@ -40,7 +40,7 @@ globalThis.fetch=async(url,o)=>{
  if(path.endsWith('/captacoes_solicitacoes_correcao'))return Response.json([{id:'fake-correction'}]);
  return Response.json([]);
 };
-const api=await import('../auth.js');const mod=await import('../captacao.js');await api.login('teste','ficticia',false);
+const api=await import('../auth.js?v=0.2.3');const mod=await import('../captacao.js?v=0.2.3');await api.login('teste','ficticia',false);
 const context={profile:{id:user,nome_completo:'Captadora fictícia'},permissions:new Set(['captacao.visualizar','captacao.cadastrar']),units:[{id:unit,nome:'Sorocaba'}],roles:[{nome:'captador'}],active:()=>true};
 const find=(predicate)=>descend(root).find(predicate);
 const input=name=>find(n=>n.name===name);
@@ -56,6 +56,7 @@ assert.equal(input('telefone').inputMode,'numeric');
 fill('telefone','1');await input('telefone').fire('input');assert.equal(input('telefone').value,'(1');
 fill('telefone','(15');await input('telefone').fire('input');assert.equal(input('telefone').value,'(15');
 fill('telefone','+55 (15) 99999-9990');await input('telefone').fire('input');assert.equal(input('telefone').value,'(15) 99999-9990');
+fill('telefone','15999999990');await input('telefone').fire('blur');assert.equal(input('telefone').value,'(15) 99999-9990');
 await makeData('2000-01-01');
 fill('telefone','(15) 123');await input('telefone').fire('input');const count=payloads.length;await form().fire('submit');assert.equal(payloads.length,count);
 fill('telefone','(15) 12345-67890');await input('telefone').fire('input');await form().fire('submit');assert.equal(payloads.length,count);

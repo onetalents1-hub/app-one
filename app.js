@@ -1,6 +1,6 @@
-import {CONFIG} from './config.js';
-import * as api from './auth.js';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js';
+import {CONFIG} from './config.js?v=0.2.3';
+import * as api from './auth.js?v=0.2.3';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.2.3';
 const $=(id)=>document.getElementById(id);
 const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node};
 const append=(parent,...children)=>{parent.append(...children);return parent};
@@ -153,5 +153,5 @@ let checking=false;
 async function revalidate(){if(!state.profile||checking)return;checking=true;try{const before=[...state.permissions].sort().join(',')+'|'+state.units.map(x=>x.id).sort().join(',');await profile();const after=[...state.permissions].sort().join(',')+'|'+state.units.map(x=>x.id).sort().join(',');if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')revalidate()});setInterval(revalidate,60000);
 connectStatus();
-(async()=>{if(api.restoreSession()){try{await profile();showApp()}catch{await api.logout();reset('Entre novamente para continuar.')}}if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{})})();
+(async()=>{if(api.restoreSession()){try{await profile();showApp()}catch{await api.logout();reset('Entre novamente para continuar.')}}if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{})})();
 

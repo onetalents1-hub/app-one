@@ -1,4 +1,4 @@
-import * as api from './auth.js';
+import * as api from './auth.js?v=0.2.3';
 
 const TZ='America/Sao_Paulo';
 const STATUS={
@@ -50,7 +50,7 @@ function setupPhone(input){
  input.pattern=String.raw`\([1-9][0-9]\) [0-9]{4,5}-[0-9]{4}`;
  input.title='Informe o DDD e 8 ou 9 dígitos.';
  input.value=formatPhone(input.value);
- input.addEventListener('input',()=>{
+ const applyMask=()=>{
   const raw=input.value, caret=input.selectionStart;
   const end=caret===null||caret===undefined||caret===raw.length;
   const originalDigits=raw.replace(/\D/g,'').length;
@@ -61,7 +61,8 @@ function setupPhone(input){
    let pos=0;if(end)pos=formatted.length;else while(pos<formatted.length&&count>0){if(/\d/.test(formatted[pos]))count--;pos++}
    input.setSelectionRange(pos,pos);
   }
- });
+ };
+ for(const event of ['input','change','blur'])input.addEventListener(event,applyMask);
 }
 export function whatsappUrl(v){let n=normalizePhone(v);if(n.length===10||n.length===11)n='55'+n;return /^\d{10,15}$/.test(n)?'https://wa.me/'+n:null;}
 function phoneLink(v){const url=whatsappUrl(v);if(!url)return e('span','muted','Contato indisponível');const label=validPhone(v)?formatPhone(v):String(v);const a=e('a','cap-whatsapp',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label','Abrir WhatsApp: '+label);return a}

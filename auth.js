@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=0.2.3';
 const STORAGE='one.auth.v1';
 let session=null, persistent=false, refreshing=null;
 const safeStorage=(type)=>{try{return window[type]}catch{return null}};

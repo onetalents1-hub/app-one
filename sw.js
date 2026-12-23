@@ -1,12 +1,26 @@
-const CACHE='one-shell-0.2.2';
-const ASSETS=['./','index.html','styles.css','app.js','auth.js','captacao.js','config.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const VERSION='0.2.3';
+const CACHE='one-shell-'+VERSION;
+const versioned=path=>path+'?v='+VERSION;
+const ASSETS=['./','index.html',...['styles.css','app.js','auth.js','captacao.js','config.js'].map(versioned),'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 const allowed=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).href));
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
+const home=new URL('./',self.registration.scope).href;
+const index=new URL('index.html',self.registration.scope).href;
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('one-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
  const req=event.request;
- if(req.method!=='GET'||!allowed.has(req.url)) return;
+ if(req.method!=='GET')return;
+ const path=new URL(req.url);path.search='';path.hash='';
+ const nav=req.mode==='navigate'&&(path.href===home||path.href===index);
+ if(!nav&&!allowed.has(req.url))return;
+ const key=nav?home:req.url;
  // Only public static assets; never API responses or personal data.
- event.respondWith(fetch(req).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put(req,copy));}return res;}).catch(()=>caches.match(req).then(r=>r||Response.error())));
+ // Revalidate online, including when an older installation previously cached HTML/JS.
+ event.respondWith((async()=>{
+  try{
+   const res=await fetch(req,{cache:'no-cache'});
+   if(res.ok){try{const c=await caches.open(CACHE);await c.put(key,res.clone());}catch{/* Cache failure must not block an online response. */}}
+   return res;
+  }catch{return (await caches.open(CACHE)).match(key).then(r=>r||Response.error());}
+ })());
 });
-
