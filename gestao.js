@@ -1,4 +1,4 @@
-import * as api from './auth.js?v=0.4.0';
+import * as api from './auth.js?v=0.4.1';
 const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node};
 const add=(parent,...children)=>{parent.append(...children);return parent};
 const btn=(text,cls,action)=>{const b=e('button',cls,text);b.type='button';b.addEventListener('click',action);return b};
@@ -9,9 +9,12 @@ const isAdmin=c=>c.roles.some(x=>x.nome==='administrador');
 export const roleLabels={administrador:'Administrador',gestor:'Gestor',supervisor:'Supervisor',captador:'Captador',agendador:'Agendador',recepcionista:'Recepção',avaliador:'Consultor de atendimento',comercial:'Comercial',operacional:'Operacional',administrativo:'Administrativo'};
 const roleName=r=>roleLabels[r?.nome]||r?.nome||'—';
 const permLabels={captacao:'Captação',agendamentos:'Agendamentos',contatos:'Contatos',atendimentos:'Atendimentos',recepcao:'Recepção',talentos:'Talentos',clientes:'Clientes',oportunidades:'Oportunidades',trabalhos:'Trabalhos',escalas:'Escalas',propostas:'Propostas',dashboard:'Dashboard',relatorios:'Relatórios',auditoria:'Histórico',notificacoes:'Notificações',usuarios:'Usuários',configuracoes:'Configurações'};
-export function effectivePermissions(ids,bindings,permissions){
+export const scopeLabels={perfil:'Padrão dos perfis',proprios:'Somente registros próprios',equipe:'Próprios e da equipe subordinada',todos:'Todos das unidades autorizadas'};
+export const customizableCodes=new Set(['captacao.visualizar','captacao.cadastrar','captacao.editar','agendamentos.visualizar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','contatos.visualizar','contatos.cadastrar','contatos.editar','recepcao.visualizar','recepcao.editar','dashboard.visualizar','notificacoes.visualizar','notificacoes.editar']);
+const actionLabels={visualizar:'Visualizar',cadastrar:'Cadastrar',editar:'Editar',recuperar:'Recuperar'};
+export function effectivePermissions(ids,bindings,permissions,overrides={}){
  const selected=new Set(ids),permitted=new Set(bindings.filter(x=>x.ativo!==false&&selected.has(x.perfil_id)).map(x=>x.permissao_id));
- return permissions.filter(x=>x.ativo!==false&&permitted.has(x.id)).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+ return permissions.filter(x=>x.ativo!==false&&(customizableCodes.has(x.codigo)&&typeof overrides[x.codigo]==='boolean'?overrides[x.codigo]:permitted.has(x.id))).sort((a,b)=>a.codigo.localeCompare(b.codigo));
 }
 function field(label,type,value='',required=false,extra={}){
  const wrap=e('label','mg-field');const input=e(type==='textarea'?'textarea':'input');
@@ -46,7 +49,7 @@ export async function renderGestao(root,c,navigate){
  let dataset=null;
  async function load(){
   const [people,roles,links,units,members,permissions,bindings]=await Promise.all([
-   api.rows('usuarios',{select:'id,nome_completo,email,telefone,email_contato,cargo,data_inicio,superior_id,ativo,observacoes',order:'nome_completo.asc',limit:'1000'}),
+   api.rows('usuarios',{select:'id,nome_completo,email,telefone,email_contato,cargo,data_inicio,superior_id,ativo,observacoes,escopo_registros',order:'nome_completo.asc',limit:'1000'}),
    api.rows('perfis',{select:'id,nome,descricao,ativo',order:'nome.asc'}),
    api.rows('usuarios_perfis',{select:'usuario_id,perfil_id,ativo',ativo:'eq.true'}),
    api.rows('unidades',{select:'id,nome,ativo',ativo:'eq.true',order:'nome.asc'}),
@@ -80,21 +83,21 @@ export async function renderGestao(root,c,navigate){
    const found=dataset.people.filter(u=>[u.nome_completo,u.email,u.cargo].some(v=>String(v??'').toLocaleLowerCase('pt-BR').includes(q))&&(!filter||(filter==='ativo')===u.ativo));
    list.replaceChildren();
    if(!found.length){list.append(e('p','empty','Nenhum funcionário encontrado.'));return}
-   list.append(table(['Nome / usuário','Cargo','Perfis','Situação','Ações'],found.map(u=>{
+   list.append(table(['Nome / usuário','Cargo','Perfis / escopo','Situação','Ações'],found.map(u=>{
     const name=add(e('div'),e('strong','',u.nome_completo),e('small','muted mg-small',u.email.split('@')[0]));
     const labels=memberships(u).map(id=>roleName(dataset.roles.find(r=>r.id===id))).join(', ')||'—';
     const actions=e('div','mg-actions');
     if(mayEdit&&u.id!==c.profile.id)actions.append(btn('Editar','secondary',()=>openForm(u)),btn('Redefinir senha','secondary',()=>passwordForm(u)));
     else actions.append(e('small','muted',u.id===c.profile.id?'Minha conta':'Consulta'));
-    return [name,u.cargo||'—',labels,e('span','status-pill'+(u.ativo?' active-pill':''),u.ativo?'Ativo':'Inativo'),actions];
+    return [name,u.cargo||'—',add(e('div'),e('span','',labels),e('small','muted mg-small',scopeLabels[u.escopo_registros]||scopeLabels.perfil)),e('span','status-pill'+(u.ativo?' active-pill':''),u.ativo?'Ativo':'Inativo'),actions];
    })));
   }
   search.input.addEventListener('input',refresh);status.input.addEventListener('change',refresh);refresh();
  }
  async function openForm(u){
   const current=++generation;body.replaceChildren(e('p','empty','Carregando cadastro…'));
-  let photo='';
-  if(u){try{const [row]=await api.rows('usuarios',{select:'foto',id:'eq.'+u.id});photo=row?.foto||''}catch{if(c.active()&&current===generation)body.replaceChildren(notice('Não foi possível carregar a foto.'),btn('Voltar','secondary',()=>draw()));return}}
+  let photo='',individuals=[];
+  if(u){try{const [[row],settings]=await Promise.all([api.rows('usuarios',{select:'foto',id:'eq.'+u.id}),api.rows('usuarios_permissoes_individuais',{select:'permissao_id,permitido',usuario_id:'eq.'+u.id})]);photo=row?.foto||'';individuals=settings}catch{if(c.active()&&current===generation)body.replaceChildren(notice('Não foi possível carregar o cadastro e suas permissões.'),btn('Voltar','secondary',()=>draw()));return}}
   if(!c.active()||current!==generation)return;
   const p=panel(u?'Editar funcionário':'Novo funcionário'),f=e('form','mg-form'),grid=e('div','mg-grid');
   const fields={
@@ -116,7 +119,28 @@ export async function renderGestao(root,c,navigate){
   const unitSet=new Set(u?oldUnits.map(x=>x.unidade_id):dataset.units.length===1?[dataset.units[0].id]:[]);
   let principal=oldUnits.find(x=>x.unidade_principal)?.unidade_id||([...unitSet][0]||'');
   const roleBox=e('div','mg-options'),unitBox=e('div','mg-options'),permissionsView=e('div','mg-permissions'),unitPrincipal=e('div');
-  const updatePerms=()=>{const perms=effectivePermissions([...roleSet],dataset.bindings,dataset.permissions);permissionsView.replaceChildren(e('strong','',perms.length+' permissões vinculadas aos perfis'),e('p','muted','O servidor também aplica as regras da função e da unidade.'),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))))};
+  const overrides=Object.fromEntries(individuals.map(x=>[dataset.permissions.find(p=>p.id===x.permissao_id)?.codigo,x.permitido]).filter(([k])=>customizableCodes.has(k)));
+  const scope=pick('Escopo dos registros',Object.entries(scopeLabels),u?.escopo_registros||'perfil');
+  const isSelectedAdmin=()=>dataset.roles.some(r=>r.nome==='administrador'&&roleSet.has(r.id));
+  const isSelectedExternal=()=>dataset.roles.some(r=>r.nome==='captador'&&roleSet.has(r.id))&&!dataset.roles.some(r=>['administrador','gestor','agendador','recepcionista','avaliador','supervisor'].includes(r.nome)&&roleSet.has(r.id));
+  const matrix=e('div','mg-individual'),scopeHelp=e('p','muted'),summary=e('div','mg-permissions');
+  const personalSection=add(e('details','mg-detail'),e('summary','','Personalizar permissões por ação'),e('p','muted','Herdar usa o perfil; Permitir e Negar substituem a regra dos perfis. As funções internas e unidades continuam sendo exigidas.'),matrix);
+  permissionsView.append(scope.wrap,scopeHelp,personalSection,summary);
+  function updateSummary(){const perms=effectivePermissions([...roleSet],dataset.bindings,dataset.permissions,isSelectedAdmin()?{}:overrides);summary.replaceChildren(e('strong','',perms.length+' permissões efetivas'),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))))}
+  const updatePerms=()=>{
+   const admin=isSelectedAdmin(),ext=isSelectedExternal(),inherited=new Set(effectivePermissions([...roleSet],dataset.bindings,dataset.permissions).map(p=>p.codigo));
+   scope.input.disabled=admin||ext;personalSection.hidden=admin;
+   scopeHelp.textContent=admin?'Administradores mantêm acesso integral protegido.':ext?'Captadores externos acessam apenas os próprios registros. Para a equipe, atribua um perfil interno.':'O escopo afeta a captação e os agendamentos. Próprios inclui registros criados ou atribuídos; equipe inclui subordinados diretos e indiretos. Todos respeita as unidades autorizadas.';
+   matrix.replaceChildren();
+   for(const module of [...new Set(dataset.permissions.filter(p=>customizableCodes.has(p.codigo)).map(p=>p.modulo))].sort()){
+    const block=add(e('div','mg-individual-group'),e('h4','',permLabels[module]||module));
+    for(const perm of dataset.permissions.filter(p=>p.modulo===module&&customizableCodes.has(p.codigo)).sort((a,b)=>a.codigo.localeCompare(b.codigo))){
+     const action=perm.codigo.split('.').at(-1),selection=pick(actionLabels[action]||action,[['herdar','Herdar ('+(inherited.has(perm.codigo)?'permitido':'negado')+')'],['permitir','Permitir'],['negar','Negar']],typeof overrides[perm.codigo]==='boolean'?(overrides[perm.codigo]?'permitir':'negar'):'herdar');
+     selection.input.addEventListener('change',()=>{if(selection.input.value==='herdar')delete overrides[perm.codigo];else overrides[perm.codigo]=selection.input.value==='permitir';updateSummary()});
+     block.append(selection.wrap);
+    }matrix.append(block);
+   }updateSummary();
+  };
   dataset.roles.filter(r=>r.ativo).forEach(r=>roleBox.append(check(roleName(r),r.id,roleSet.has(r.id),event=>{event.target.checked?roleSet.add(r.id):roleSet.delete(r.id);updatePerms()})));
   function updatePrincipal(){if(!unitSet.has(principal))principal=[...unitSet][0]||'';const pr=pick('Unidade principal *',[['','Selecione'],...dataset.units.filter(x=>unitSet.has(x.id)).map(x=>[x.id,x.nome])],principal);pr.input.required=true;pr.input.addEventListener('change',()=>{principal=pr.input.value});unitPrincipal.replaceChildren(pr.wrap)}
   dataset.units.forEach(unit=>unitBox.append(check(unit.nome,unit.id,unitSet.has(unit.id),event=>{event.target.checked?unitSet.add(unit.id):unitSet.delete(unit.id);updatePrincipal()})));updatePrincipal();updatePerms();
@@ -131,7 +155,7 @@ export async function renderGestao(root,c,navigate){
    if(!roleSet.size||!unitSet.size||!principal){status.textContent='Selecione ao menos um perfil e uma unidade principal.';return}
    if(photoBusy){status.textContent='Aguarde o processamento da foto.';return}
    if(secret&&secret.input.value!==confirm.input.value){status.textContent='As senhas não coincidem.';return}
-   const dados={...Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='login').map(([k,v])=>[k,v.input.value])),ativo:fields.ativo.input.value==='true',observacoes:observations.input.value,perfis:[...roleSet],unidades:[...unitSet],unidade_principal:principal,foto:photo};
+   const dados={...Object.fromEntries(Object.entries(fields).filter(([k])=>k!=='login').map(([k,v])=>[k,v.input.value])),ativo:fields.ativo.input.value==='true',observacoes:observations.input.value,perfis:[...roleSet],unidades:[...unitSet],unidade_principal:principal,foto:photo,escopo_registros:isSelectedAdmin()?'perfil':isSelectedExternal()?'proprios':scope.input.value,permissoes_individuais:isSelectedAdmin()?{}:overrides};
    if(u&&!dados.ativo&&u.ativo&&!window.confirm('Desativar o acesso deste funcionário? O histórico será preservado.'))return;
    submit.disabled=true;status.hidden=true;
    try{if(u)await api.rpc('one_gestao_salvar',{p_usuario:u.id,p_dados:dados,p_novo:false});else await api.manageUser({acao:'criar',login:api.normalizeUsername(fields.login.input.value),senha:secret.input.value,dados});if(secret){secret.input.value='';confirm.input.value=''}if(c.active()&&current===generation)await draw(u?'Cadastro atualizado.':'Funcionário cadastrado e login criado.')}
@@ -148,7 +172,7 @@ export async function renderGestao(root,c,navigate){
   const p=panel('Perfis de acesso');for(const role of dataset.roles.filter(x=>x.ativo)){
    const perms=effectivePermissions([role.id],dataset.bindings,dataset.permissions),detail=e('details','mg-detail');
    detail.append(e('summary','',roleName(role)+' · '+perms.length+' permissões'),e('p','muted',role.descricao||''),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))));p.append(detail);
-  }body.append(p,e('p','notice','Os perfis podem ser combinados por funcionário. Ajustes individuais de cada ação e escopo personalizado serão liberados após a revisão das regras de segurança dos módulos.'));
+  }body.append(p,e('p','notice','Combine perfis e ajuste as ações operacionais e o escopo no cadastro de cada funcionário. Os módulos futuros serão habilitados nas respectivas etapas.'));
  }
  async function settings(current){
   const p=panel('Configurações gerais'),config=await api.rows('configuracoes',{select:'chave,valor,descricao'});

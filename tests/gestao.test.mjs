@@ -13,4 +13,7 @@ const sql=readFileSync(new URL('../db/12-gestao.sql',import.meta.url),'utf8');
 assert.match(sql,/p_usuario=ator/);assert.match(sql,/revoke insert,update,delete/);assert.match(sql,/auth.uid\(\)/);
 const fn=readFileSync(new URL('../supabase/functions/one-usuarios/index.ts',import.meta.url),'utf8');
 assert.match(fn,/one_gestao_autorizada/);assert.match(fn,/auth\/v1\/user/);assert.match(fn,/SUPABASE_SERVICE_ROLE_KEY/);assert.doesNotMatch(code,/SERVICE_ROLE_KEY/);
+assert.deepEqual(effectivePermissions(['captador'],bindings,perms,{'captacao.cadastrar':false,'agendamentos.visualizar':true}).map(p=>p.id),['b']);
+assert.deepEqual(effectivePermissions(['captador','agendador'],bindings,perms,{'captacao.cadastrar':false,'usuarios.editar':true}).map(p=>p.id),['b']);
+assert.deepEqual(effectivePermissions(['captador'],bindings,perms,{}).map(p=>p.id),['a']);
 console.log('PASS: união de perfis, permissões ativas e verificações de segurança do módulo.');

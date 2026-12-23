@@ -1,4 +1,4 @@
-import * as api from './auth.js?v=0.4.0';
+import * as api from './auth.js?v=0.4.1';
 
 const TZ='America/Sao_Paulo';
 const STATUS={
@@ -93,14 +93,15 @@ function summaryCards(s){
 }
 function title(root,text,description){root.append(add(e('header','page-heading'),add(e('div'),e('h1','',text),e('p','muted',description))))}
 function showError(node,text='Não foi possível concluir a operação. Verifique a internet e suas permissões.'){statusAt(node,text)}
+const captureTabs=c=>[...(can(c,'captacao.cadastrar')?[['nova','+ Nova captação']]:[]),...(can(c,'captacao.visualizar')?[['minhas','Minhas captações'],...(internal(c)?[['equipe','Carteira da equipe']]:[]),['correcoes','Solicitações']]:[]),...(admin(c)?[['locais','Locais']]:[])];
 function tabs(root,c,view,go){
  const bar=e('div','cap-tabs');bar.setAttribute('aria-label','Navegação da captação');
- const defs=[...(can(c,'captacao.cadastrar')?[['nova','+ Nova captação']]:[]),['minhas','Minhas captações'],...(internal(c)?[['equipe','Carteira da equipe'],['correcoes','Solicitações']]:[['correcoes','Solicitações']]),...(admin(c)?[['locais','Locais']]:[])];
+ const defs=captureTabs(c);
  for(const [key,label] of defs){const b=btn(label,'cap-tab'+(key===view?' active':''),()=>go(key));if(key===view)b.setAttribute('aria-current','page');bar.append(b)}root.append(bar);return defs.map(x=>x[0]);
 }
 export async function renderCaptacao(root,c,initial){
  setOwner(c.profile.id)
- const valid=[...(can(c,'captacao.cadastrar')?['nova']:[]),'minhas','correcoes',...(internal(c)?['equipe']:[]),...(admin(c)?['locais']:[])];
+ const valid=captureTabs(c).map(x=>x[0]);
  let view=initial||subview||(can(c,'captacao.cadastrar')?'nova':'minhas');if(!valid.includes(view))view=valid[0];subview=view;
  function go(v){if(!c.active())return;renderCaptacao(root,c,v).catch(()=>{if(c.active())root.append(msg('Não foi possível carregar a captação.'))})}
  root.replaceChildren();title(root,'Captação','Registre novos talentos e acompanhe a evolução das abordagens.');
@@ -415,7 +416,7 @@ async function corrections(root,c){
       if(current(c,card)&&!card.querySelector('.cap-linked'))card.append(e('p','cap-linked',data[0]?.pessoa?.nome_completo?data[0].pessoa.nome_completo+' · '+labelStatus(data[0].status):'Cadastro não disponível.'));
      }catch{if(current(c,card))card.append(msg('Cadastro indisponível.'))}});
      card.append(link);
-     if(row.status==='pendente')card.append(btn('Responder solicitação','secondary',()=>{
+     if(row.status==='pendente'&&can(c,'captacao.editar'))card.append(btn('Responder solicitação','secondary',()=>{
       const status=field('Resultado',{options:[['resolvida','Resolvida'],['recusada','Recusada']],value:'resolvida',required:true});
       const resposta=field('Resposta',{type:'textarea',required:true,max:2000,wide:true});
       inlineEditor(card,c,[status,resposta],()=>api.updateRows('captacoes_solicitacoes_correcao',{id:'eq.'+row.id,status:'eq.pendente'},{status:val(status),resposta:val(resposta),resolvido_em:new Date().toISOString()}),()=>load(page))
@@ -433,7 +434,8 @@ export async function renderCaptadorDashboard(root,c,navigate){
  setOwner(c.profile.id)
  title(root,'Visão geral','Bem-vindo, '+c.profile.nome_completo.split(' ')[0]+'.');
  const buttons=e('div','cap-shortcuts');if(can(c,'captacao.cadastrar'))buttons.append(btn('+ Nova captação','primary',()=>{subview='nova';navigate('captacao')}));
- buttons.append(btn('Minhas captações','secondary',()=>{subview='minhas';navigate('captacao')}));root.append(buttons);
+ if(can(c,'captacao.visualizar'))buttons.append(btn('Minhas captações','secondary',()=>{subview='minhas';navigate('captacao')}));root.append(buttons);
+ if(!can(c,'captacao.visualizar'))return;
  const p=panel('Meus resultados');root.append(p);
  const period=field('Período',{options:[['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês'],['anterior','Mês anterior']],value:'mes'});const body=e('div');p.append(period.wrap,body);
  let seq=0;async function load(){const id=++seq;body.replaceChildren(e('p','empty','Consultando…'));try{const data=await api.rpc('resumo_minhas_captacoes',{...periodRange(val(period)),p_local:null});if(current(c,root)&&id===seq)body.replaceChildren(summaryCards(data))}catch{if(current(c,root)&&id===seq)body.replaceChildren(msg('Não foi possível consultar os indicadores.'))}}

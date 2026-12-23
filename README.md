@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.4.0 (Etapa 12 — Gestão APP, primeira entrega).
+Sistema interno de gestão, versão 0.4.1 (Etapa 12 — Gestão APP, permissões individuais e recuperação hierárquica).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -8,7 +8,7 @@ Sistema interno de gestão, versão 0.4.0 (Etapa 12 — Gestão APP, primeira en
 - Login: nome de usuário normalizado, associado ao identificador técnico `usuario@app-one.invalid` no Supabase Auth. Não há cadastro público no APP. Novos cadastros públicos devem permanecer desativados no painel Auth; contas são provisionadas apenas por administradores na Gestão APP.
 - Para vincular uma conta Auth ao APP, o administrador cria o usuário e os vínculos ativos com perfil e unidade no banco. A entrada exige os três componentes: autenticação, usuário ativo e permissões válidas.
 - A senha é gerenciada pelo Supabase Auth, nunca armazenada nas tabelas do aplicativo. Para redefinição, procure o administrador.
-- O dashboard usa RLS e contagens autorizadas. As etapas operacionais, configuração fina de permissões, contratos e taxas de conversão serão implementadas separadamente.
+- O dashboard usa RLS e contagens autorizadas. As etapas operacionais futuras, contratos e taxas de conversão serão implementadas separadamente.
 - A PWA armazena somente arquivos públicos da interface no cache do service worker. Os imports e arquivos de entrada têm a versão da publicação na URL; ao publicar, atualize as versões no HTML, módulos, service worker e testes. Login e dados exigem internet.
 
 ## Desenvolvimento
@@ -35,15 +35,23 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Agenda inicial configurada provisoriamente para segunda a sexta, 09h às 18h, 30 minutos e uma vaga simultânea. Administrador deve ajustar dias, duração e capacidade reais; alterações/bloqueios não cancelam visitas existentes. Motivos administrativos personalizáveis.
 - Recusa/desistência/ausência exige motivo e justificativa; vai à fila de recuperação técnica. Permissão agendamentos.recuperar atribuída inicialmente a gestor e administrador, com análise obrigatoriamente por outro usuário. Supervisor assume um caso, agenda, devolve, programa retorno ou encerra. O telefone inválido é devolvido à revisão e o mesmo número fica indisponível até correção.
 - Solicitação explícita de não contato fica registrada em consentimentos de comunicações (recusado), encerra o caso e remove o acesso de WhatsApp/abordagem; não encaminhar para recuperação. O cadastro não é apagado por esse ato. Permissões e unidades são verificadas no servidor.
-- Comparecimento encaminha para a futura recepção/ficha; o módulo 06 ainda não foi implementado. O check-in pode ser registrado pela recepção, gestão ou administração.
+- Comparecimento encaminha para a futura recepção/ficha; o módulo 06 ainda não foi implementado. O check-in exige a permissão efetiva de edição da recepção.
 - Histórico de contatos e ações atômicas com usuário, horário, justificativa, encaminhamento e visitas anteriores. Ações são registradas em agenda_eventos; consultas respeitam RLS.
 - Banco: aplicar db/05-agendamentos.sql e db/05-agendamentos-ajustes.sql na ordem apenas em ambientes com o banco da etapa 04 e sem as migrações equivalentes. Em produção ambas já foram aplicadas. db/05-teste-transacional.sql valida capacidade, reagendamento, recuperação por outro usuário e bloqueio de contatos com dados sintéticos e rollback; não deixa cadastros.
 - Testes: node tests/agendamentos.test.mjs e node tests/agendamentos-flow.test.mjs, além dos testes anteriores. Validação de navegador com conta autorizada no GitHub Pages permanece necessária.
 
-## Gestão APP (etapa 12, primeira entrega operacional)
+## Gestão APP (etapa 12)
 - Cadastro e edição de funcionários, com login técnico imutável, senha inicial, cargo, contato, data de início, superior, unidades, múltiplos perfis, foto opcional e observações. O próprio administrador não pode alterar seu acesso, e alterações de contas são atômicas. Desativação preserva registros; as políticas existentes exigem usuário ativo.
 - Criação e redefinição de senha são feitas pela Edge Function `one-usuarios`, validando a identidade e a permissão de administrador. O navegador usa somente a chave publicável. Não é possível consultar a senha atual. Entregue a senha inicial por canal privado e recomende a troca em Minha conta.
-- Perfis Supervisor e Administrativo adicionados aos anteriores; as permissões são a união dos perfis ativos atribuídos. Mantêm-se as restrições de perfil e unidade já existentes. Edição individual de cada ação e personalização de escopo de registros exigem revisão das políticas e RPCs dos módulos e não estão liberadas nesta primeira entrega. O superior é cadastral, ainda não altera o encaminhamento automático da recuperação.
+- Perfis Supervisor e Administrativo adicionados aos anteriores; as permissões são a união dos perfis ativos atribuídos. Mantêm-se as restrições de perfil e unidade já existentes. A versão 0.4.1 acrescenta ajustes individuais, personalização de escopo e atribuição automática ao superior.
 - Configurações: consulta do fuso e acesso ao controle de agenda existente. Histórico: consulta das atividades autorizadas com usuário, data e operação. Alterações de cadastro são auditadas pelos gatilhos já existentes; redefinição de senha registra somente o evento, não o segredo.
 - Banco: `db/12-gestao.sql`. Edge Function: `supabase/functions/one-usuarios/index.ts` (verificação explícita de identidade e autorização no código; configuração de deploy verify_jwt=false). Deploy da função antes de publicar a interface. Os cadastros públicos de Auth devem permanecer desativados.
 - Testes: `node tests/gestao.test.mjs` e toda a suíte anterior. O teste de login e cadastro real com conta autorizada ainda deve ser executado no site publicado.
+
+### Gestão APP — acessos individuais
+- A herança dos perfis é mantida. Permitir/Negar substitui ações operacionais individuais, sem ampliar as unidades ou os requisitos do perfil. Administradores não têm restrições individuais.
+- Escopo: padrão dos perfis, próprios, equipe subordinada e todos nas unidades autorizadas. Aplica-se às captações, pessoas vinculadas e agendamentos/recuperações. Captadores externos permanecem restritos a suas próprias captações.
+- Novas recuperações são destinadas ao superior cadastrado, quando elegível. Sem superior elegível, permanecem na fila de supervisão. A atribuição não equivale à aceitação: o supervisor deve assumir antes de reabordar.
+- As migrações incrementais e testes de autorização são mantidos no ambiente privado de gestão do banco; não são publicados no repositório público.
+
+**Homologação:** a migração foi validada em PostgreSQL 17.5 descartável (PGlite), com estrutura e regras de referência e dados sintéticos, sem criar outro projeto Supabase. Testes SQL anteriores e novos passaram, inclusive comparação dos dez perfis padrão, escopos, permissões explícitas, restrições de captador externo e recuperação. Testes JS também passaram. A verificação do login e da interface em conta real permanece uma etapa de aceite após a publicação.

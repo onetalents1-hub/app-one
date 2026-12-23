@@ -1,5 +1,5 @@
-import * as api from './auth.js?v=0.4.0';
-import {age,today,external,formatPhone} from './captacao.js?v=0.4.0';
+import * as api from './auth.js?v=0.4.1';
+import {age,today,external,formatPhone} from './captacao.js?v=0.4.1';
 const TZ='America/Sao_Paulo';
 const STATUS={nova_captacao:'Nova captação',aguardando_contato:'Aguardando contato',em_contato:'Em contato',sem_retorno:'Aguardando resposta',agendado:'Agendado',reagendado:'Reagendado',confirmado:'Confirmado',compareceu:'Compareceu',nao_compareceu:'Não compareceu',sem_interesse:'Recusou / desistiu',contato_invalido:'Telefone inválido',encerrado:'Encerrado',contratado:'Contratado',convertido_em_talento:'Convertido em talento',cancelado:'Cancelado'};
 const REC={pendente:'Aguardando supervisor',em_analise:'Em recuperação',reabordar:'Reabordagem programada',recuperada:'Recuperado',devolvida:'Devolvido ao agendamento',encerrada:'Encerrado'};
@@ -7,7 +7,7 @@ const OPEN=['pendente','em_analise','reabordar'];
 const ACTIVE=['agendado','confirmado'];
 const QUEUE=['nova_captacao','aguardando_contato','em_contato','sem_retorno','agendado','reagendado','nao_compareceu','sem_interesse','contato_invalido'];
 const can=(c,...p)=>p.some(x=>c.permissions.has(x));
-export const agendaAllowed=c=>!external(c)&&can(c,'agendamentos.visualizar','recepcao.visualizar','contatos.visualizar');
+export const agendaAllowed=c=>!external(c)&&can(c,'agendamentos.visualizar');
 const supervisor=c=>can(c,'agendamentos.recuperar');
 const admin=c=>c.roles.some(x=>x.nome==='administrador');
 const e=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n};
@@ -148,7 +148,7 @@ async function detail(card,row,env,reload){
   ]);
   if(!box.isConnected)return;if(!fresh[0]?.pessoa)throw Error();data=fresh[0];contact=ct;events=ev;contacts=ctHistory;
  }catch{if(box.isConnected)box.replaceChildren(msg('Não foi possível abrir o histórico.'));return}
- const rec=activeRec(data),appt=currentAppointment(data),owned=rec&&rec.supervisor_id===c.profile.id&&rec.encaminhado_por_id!==c.profile.id&&supervisor(c),canWork=can(c,'contatos.cadastrar')&&(!rec||owned),finished=['compareceu','encerrado','contratado','convertido_em_talento'].includes(data.status);
+ const rec=activeRec(data),appt=currentAppointment(data),owned=rec&&rec.status!=='pendente'&&rec.supervisor_id===c.profile.id&&rec.encaminhado_por_id!==c.profile.id&&supervisor(c),canWork=can(c,'contatos.cadastrar')&&(!rec||owned),finished=['compareceu','encerrado','contratado','convertido_em_talento'].includes(data.status);
  const feedbackNode=msg('');feedbackNode.hidden=true;box.replaceChildren(feedbackNode);
  const actions=e('div','ag-actions');box.append(actions);
  let busy=false;
@@ -172,7 +172,8 @@ async function detail(card,row,env,reload){
  }else if(!finished&&can(c,'contatos.visualizar'))box.append(e('p','notice',rec&&!owned?'Caso encaminhado: o contato fica reservado ao supervisor designado.':'Contato indisponível ou bloqueado. Não faça nova abordagem sem validar o cadastro.'));
  if(rec&&!finished){
   box.append(e('p','cap-note','Recuperação: '+(reasons.find(m=>m.id===rec.motivo_id)?.nome||'Motivo registrado')+' — '+rec.justificativa));
-  if(supervisor(c)&&rec.encaminhado_por_id!==c.profile.id&&!rec.supervisor_id)actions.append(btn('Assumir recuperação','primary',()=>run('assumir')));
+  if(rec.supervisor_id)box.append(e('p','cap-help','Superior designado: '+personName(rec.supervisor_id)));
+  if(supervisor(c)&&rec.encaminhado_por_id!==c.profile.id&&(rec.status==='pendente'||(rec.supervisor_id&&rec.supervisor_id!==c.profile.id)))actions.append(btn(!rec.supervisor_id||rec.supervisor_id===c.profile.id?'Assumir recuperação':'Assumir se superior indisponível','primary',()=>run('assumir')));
   if(supervisor(c)&&rec.encaminhado_por_id===c.profile.id)box.append(e('p','cap-help','Aguardando outro supervisor. Quem encaminhou não pode recuperar o próprio caso.'));
   if(owned)actions.append(btn('Resolver recuperação','secondary',()=>{
    const result=field('Resultado',{options:[['devolver','Devolver para agendamento'],['reabordar','Programar nova abordagem'],['encerrar','Encerrar oportunidade']],value:'devolver'}),next=field('Data do retorno',{type:'datetime-local'}),obs=note();
@@ -187,7 +188,7 @@ async function detail(card,row,env,reload){
    function sync(){const refuse=['recusou','numero_invalido'].includes(val(result));reason.wrap.hidden=!refuse;reason.input.required=refuse;obs.input.required=refuse;next.input.required=['nao_respondeu','solicitou_retorno'].includes(val(result));if(val(result)==='numero_invalido')reason.input.value=reasons.find(m=>m.destino==='invalido'&&m.ativo)?.id||''}
    result.input.addEventListener('change',sync);editor('Registrar tentativa / resultado',[channel,result,reason,next,obs],()=>run('contato',{canal:val(channel),resultado:val(result),motivo_id:reason.wrap.hidden?null:val(reason),proximo_contato:val(next)?val(next)+'-03:00':null,observacoes:val(obs)}));sync();
   }));
-  if(contact?.disponivel&&can(c,'agendamentos.cadastrar'))actions.append(btn(appt?'Reagendar': 'Agendar visita','primary',()=>{
+  if(contact?.disponivel&&can(c,'agendamentos.cadastrar')&&(!appt||can(c,'agendamentos.editar')))actions.append(btn(appt?'Reagendar': 'Agendar visita','primary',()=>{
    const channel=field('Canal do agendamento',{options:[['whatsapp','WhatsApp'],['telefone','Telefone'],['email','E-mail'],['presencial','Presencial'],['outro','Outro']],value:'whatsapp'}),date=field('Data',{type:'date',required:true,min:today(),value:today()}),slot=field('Horário',{options:[['','Selecione a data']],required:true}),prof=field('Profissional que receberá',{options:[['','Definir depois'],...env.team.map(u=>[u.id,u.nome_completo])],value:appt?.profissional_id||''}),noteField=field('Observações',{type:'textarea',wide:true,maxLength:2000});
    const f=editor(appt?'Novo horário (histórico preservado)':'Agendar visita',[date,slot,prof,channel,noteField],()=>run(appt?'reagendar':'agendar',{agendamento_id:appt?.id||null,horario:val(slot),canal:val(channel),profissional_id:val(prof)||null,observacoes:val(noteField)}));let request=0;
    async function slots(){const s=++request;slot.input.replaceChildren();slot.input.disabled=true;try{const available=await api.rpc('agenda_horarios',{p_unidade:data.unidade_id,p_dia:val(date)});if(!f.isConnected||s!==request)return;const valid=(available||[]).filter(x=>!x.bloqueado&&!x.passado&&x.ocupados<x.capacidade&&x.inicio!==appt?.data_hora_agendamento);for(const [v,t] of [['',valid.length?'Escolha um horário':'Nenhum horário disponível'],...valid.map(x=>[x.inicio,x.hora+' — '+(x.capacidade-x.ocupados)+' vaga(s)'])]){const o=e('option','',t);o.value=v;slot.input.append(o)}}catch{const o=e('option','','Não foi possível consultar');o.value='';slot.input.append(o)}finally{if(s===request)slot.input.disabled=false}}
@@ -197,7 +198,7 @@ async function detail(card,row,env,reload){
  if(can(c,'contatos.cadastrar')&&!finished)actions.append(btn('Não deseja novos contatos','secondary',()=>{const obs=note();editor('Bloquear novas abordagens',[obs],()=>run('bloquear',{observacoes:val(obs)}))}));
  if(appt&&!finished&&can(c,'agendamentos.editar','recepcao.editar')){
   if(appt.status==='agendado')actions.append(btn('Confirmar presença','secondary',()=>run('confirmar',{agendamento_id:appt.id})));
-  if(can(c,'recepcao.editar')||admin(c)||c.roles.some(x=>x.nome==='gestor'))actions.append(btn('Registrar chegada','primary',()=>run('compareceu',{agendamento_id:appt.id})));
+  if(can(c,'recepcao.editar'))actions.append(btn('Registrar chegada','primary',()=>run('compareceu',{agendamento_id:appt.id})));
   for(const [action,label] of [['falta','Não compareceu'],['cancelar','Cancelou / desistiu']])actions.append(btn(label,'secondary',()=>{const reason=field('Motivo',{options:[['','Selecionar'],...reasons.filter(m=>m.ativo).map(m=>[m.id,m.nome])],required:true,value:action==='falta'?(reasons.find(m=>m.codigo==='ausencia')?.id||''):''}),obs=note();editor(label,[reason,obs],()=>run(action,{agendamento_id:appt.id,motivo_id:val(reason),observacoes:val(obs)}))}));
  }
  const history=add(e('div','ag-history'),e('h3','','Histórico individual'),e('p','cap-help','Captação inicial: '+fmt(data.data_captacao)+' · '+personName(data.captador_id)));

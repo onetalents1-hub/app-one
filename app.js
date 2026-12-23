@@ -1,8 +1,8 @@
-import {CONFIG} from './config.js?v=0.4.0';
-import * as api from './auth.js?v=0.4.0';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.4.0';
-import {renderGestao} from './gestao.js?v=0.4.0';
-import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.0';
+import {CONFIG} from './config.js?v=0.4.1';
+import * as api from './auth.js?v=0.4.1';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.4.1';
+import {renderGestao} from './gestao.js?v=0.4.1';
+import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.1';
 const $=(id)=>document.getElementById(id);
 const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node};
 const append=(parent,...children)=>{parent.append(...children);return parent};
@@ -10,9 +10,9 @@ const button=(text,cls,fn)=>{let b=el('button',cls,text);b.type='button';b.addEv
 const headings={dashboard:'Dashboard',captacao:'Captação',agendamentos:'Agendamentos',avaliacoes:'Avaliações',contratos:'Contratos',talentos:'Talentos',clientes:'Clientes',booking:'Booking',casting:'Casting',trabalhos:'Trabalhos',agenda:'Agenda',relatorios:'Relatórios',gestao:'Gestão APP',conta:'Minha conta',notificacoes:'Notificações'};
 const groups=[
  {label:'',items:[['dashboard','▦',['dashboard.visualizar']]]},
- {label:'Operação',items:[['captacao','＋',['captacao.visualizar','captacao.cadastrar']],['agendamentos','▣',['agendamentos.visualizar','recepcao.visualizar','contatos.visualizar']],['avaliacoes','◫',['atendimentos.visualizar']],['contratos','▤',['talentos.editar']],['talentos','♙',['talentos.visualizar']]]},
+ {label:'Operação',items:[['captacao','＋',['captacao.visualizar','captacao.cadastrar']],['agendamentos','▣',['agendamentos.visualizar']],['avaliacoes','◫',['atendimentos.visualizar']],['contratos','▤',['talentos.editar']],['talentos','♙',['talentos.visualizar']]]},
  {label:'Comercial',items:[['clientes','▥',['clientes.visualizar']],['booking','◇',['oportunidades.visualizar','trabalhos.visualizar']],['casting','▧',['talentos.visualizar','escalas.visualizar']],['trabalhos','▣',['trabalhos.visualizar']]]},
- {label:'Controle',items:[['agenda','▦',['agendamentos.visualizar','recepcao.visualizar','trabalhos.visualizar']],['relatorios','∿',['relatorios.visualizar']]]},
+ {label:'Controle',items:[['agenda','▦',['agendamentos.visualizar','trabalhos.visualizar']],['relatorios','∿',['relatorios.visualizar']]]},
  {label:'Administração',items:[['gestao','⚙',['usuarios.visualizar','configuracoes.visualizar','auditoria.visualizar']]]}
 ];
 const state={profile:null,roles:[],permissions:new Set(),units:[],route:'dashboard',renderId:0,period:'mes',unit:'all',currentUser:null};
@@ -23,7 +23,7 @@ function closeMenu(){document.body.classList.remove('menu-open');$('scrim').hidd
 function navigate(route){if(!state.profile)return;const fallback=groups.flatMap(g=>g.items).find(([r])=>allowed(r))?.[0]||'conta';const next=allowed(route)?route:fallback;state.route=next;const hash='#'+next;if(location.hash!==hash)history.replaceState(null,'',hash);closeMenu();render()}
 async function profile(){
  const user=await api.currentUser();const id=user.id;
- const users=await api.rows('usuarios',{select:'id,nome_completo,email,ativo',id:'eq.'+id,ativo:'eq.true'});
+ const users=await api.rows('usuarios',{select:'id,nome_completo,email,ativo,escopo_registros',id:'eq.'+id,ativo:'eq.true'});
  if(users.length!==1)throw Error('Conta sem acesso ativo. Solicite a liberação ao administrador.');
  const [links,unitLinks]=await Promise.all([
   api.rows('usuarios_perfis',{select:'perfil_id',usuario_id:'eq.'+id,ativo:'eq.true'}),
@@ -33,14 +33,12 @@ async function profile(){
  const ids=links.map(x=>x.perfil_id);
  const roles=await api.rows('perfis',{select:'id,nome',id:'in.('+ids.join(',')+')',ativo:'eq.true'});
  if(!roles.length)throw Error('Conta sem perfil ativo.');
- const bindings=await api.rows('perfis_permissoes',{select:'permissao_id',perfil_id:'in.('+roles.map(x=>x.id).join(',')+')',ativo:'eq.true'});
- const permissionIds=[...new Set(bindings.map(x=>x.permissao_id))];
- const permissions=permissionIds.length?await api.rows('permissoes',{select:'codigo',id:'in.('+permissionIds.join(',')+')',ativo:'eq.true'}):[];
- if(!permissions.length)throw Error('Conta sem permissões.');
+ const permissions=await api.rpc('one_minhas_permissoes');
+ if(!Array.isArray(permissions))throw Error('Não foi possível verificar as permissões.');
  const allUnits=roles.some(x=>x.nome==='administrador');
  const unitIds=unitLinks.map(x=>x.unidade_id);
  const units=allUnits||unitIds.length?await api.rows('unidades',{select:'id,nome',ativo:'eq.true',...(allUnits?{}:{id:'in.('+unitIds.join(',')+')'})}):[];
- Object.assign(state,{profile:users[0],currentUser:user,roles,permissions:new Set(permissions.map(x=>x.codigo)),units});
+ Object.assign(state,{profile:users[0],currentUser:user,roles,permissions:new Set(permissions),units});
 }
 function drawNav(){const nav=$('navigation');nav.replaceChildren();for(const g of groups){const items=g.items.filter(([r])=>allowed(r));if(!items.length)continue;if(g.label)nav.append(el('p','nav-group',g.label));for(const [route,icon] of items){const b=button('','nav-button'+(state.route===route?' active':''),()=>navigate(route));if(state.route===route)b.setAttribute('aria-current','page');append(b,el('span','nav-icon',icon),el('span','',headings[route]));nav.append(b)}}}
 function header(title,subtitle){return append(el('header','page-heading'),append(el('div'),el('h1','',title),el('p','muted',subtitle)))}
@@ -143,7 +141,7 @@ $('menuToggle').addEventListener('click',()=>{if(matchMedia('(max-width:900px)')
 window.addEventListener('hashchange',()=>{if(state.profile)navigate(location.hash.slice(1))});window.addEventListener('online',connectStatus);window.addEventListener('offline',connectStatus);
 window.addEventListener('storage',event=>{if(event.key==='one.auth.v1'&&event.newValue===null&&state.profile){api.clearSession();reset('Sessão encerrada.')}})
 let checking=false;
-async function revalidate(){if(!state.profile||checking)return;checking=true;try{const before=[...state.permissions].sort().join(',')+'|'+state.units.map(x=>x.id).sort().join(',');await profile();const after=[...state.permissions].sort().join(',')+'|'+state.units.map(x=>x.id).sort().join(',');if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
+async function revalidate(){if(!state.profile||checking)return;checking=true;try{const fingerprint=()=>[[...state.permissions].sort().join(','),state.units.map(x=>x.id).sort().join(','),state.roles.map(x=>x.id).sort().join(','),state.profile.escopo_registros].join('|');const before=fingerprint();await profile();const after=fingerprint();if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')revalidate()});setInterval(revalidate,60000);
 connectStatus();
 (async()=>{if(api.restoreSession()){try{await profile();showApp()}catch{await api.logout();reset('Entre novamente para continuar.')}}if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{})})();
