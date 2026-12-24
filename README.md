@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.5.0 (Etapa 07 — Atendimento, negociação e fechamento).
+Sistema interno de gestão, versão 0.5.1 (Etapa 07 — Atendimento, negociação e fechamento; ajuste administrativo de captação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -74,3 +74,8 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 - Permissões: consultor de atendimento, gestor e administrador podem atender; supervisor, gestor e administrador podem recuperar; somente administração gerencia catálogo. Escopo da unidade e atribuição são verificados no servidor. Indicadores consideram o início do atendimento no período; pendências continuam visíveis.
 - O banco usa tabelas privadas com RLS e RPCs autorizadas, sem dados de candidatos no repositório público. Migração incremental e teste SQL transacional são mantidos na gestão privada (migração aplicada no projeto APP-ONE-TALENTS).
 - Testes: `node tests/negociacao-flow.test.mjs` e suíte existente. Teste no banco com registros sintéticos e rollback validou fila, permissões, revisões, cálculo de preço, transferência e fechamento. Valide a interface com uma conta autorizada após a publicação.
+
+## Correção administrativa de captação (v0.5.1)
+- Na Carteira da equipe, somente o administrador com autorização de edição pode consultar e confirmar a exclusão permanente. A prévia mostra contatos, agendamentos, reabordagens e os demais registros da cadeia. A confirmação é revalidada no banco e a operação é atômica.
+- A captação original exclui suas reabordagens e dependências operacionais; excluir uma reabordagem isolada preserva a original. O cadastro pessoal e responsáveis sem outros vínculos são removidos quando não há processo independente. Fechamentos, propostas aceitas, talentos, documentos e autorizações/restrições são protegidos. Somente o registro administrativo mínimo da exclusão é preservado.
+- Migração: `db/04-excluir-captacao.sql`; teste transacional fictício com rollback: `db/04-teste-excluir-captacao.sql`.

@@ -11,15 +11,15 @@ const self={registration:{scope},addEventListener:(n,h)=>handlers[n]=h,skipWaiti
 const fetch=async(req,opts)=>{fetches.push([req.url,opts.cache]);if(offline)throw Error('offline');return new Response('fresh');};
 runInNewContext(code,{URL,Request,Response,fetch,caches,self});
 async function handle(type){let promise;handlers[type]({waitUntil:p=>promise=p});await promise;}
-await handle('install');assert(installAssets.some(r=>r.url.endsWith('agendamentos.js?v=0.4.1')));assert(installAssets.some(r=>r.url.endsWith('captacao.js?v=0.4.1')&&r.cache==='reload'));
+await handle('install');assert(installAssets.some(r=>r.url.endsWith('agendamentos.js?v=0.4.1')));assert(installAssets.some(r=>r.url.endsWith('captacao.js?v=0.5.1')&&r.cache==='reload'));
 assert(installAssets.some(r=>r.url.endsWith('negociacao.js?v=0.5.0')));assert(installAssets.some(r=>r.url.endsWith('gestao.js?v=0.5.0')));
 await handle('activate');assert(cached.has('deleted:one-shell-0.2.3'));assert(!cached.has('deleted:other-cache'));
 async function request(url,mode='cors',method='GET'){let p;handlers.fetch({request:{url,mode,method},respondWith:r=>p=r});return p&&await p;}
-const home=await request(scope+'?v=0.4.1','navigate');assert.equal(await home.text(),'fresh');assert.equal(fetches.at(-1)[1],'no-cache');
-const js=scope+'captacao.js?v=0.4.1';assert.equal(await (await request(js)).text(),'fresh');assert(cached.has(js));
+const home=await request(scope+'?v=0.5.1','navigate');assert.equal(await home.text(),'fresh');assert.equal(fetches.at(-1)[1],'no-cache');
+const js=scope+'captacao.js?v=0.5.1';assert.equal(await (await request(js)).text(),'fresh');assert(cached.has(js));
 assert.equal(await request('https://example.supabase.co/rest/v1/pessoas'),undefined);
 assert.equal(await request(scope+'captacao.js?v=0.2.3'),undefined);
-offline=true;assert.equal(await (await request(scope+'?v=0.4.1','navigate')).text(),'fresh');
+offline=true;assert.equal(await (await request(scope+'?v=0.5.1','navigate')).text(),'fresh');
 assert.equal(await (await request(js)).text(),'fresh');
 console.log('PASS: service worker — versão de ativos, revalidação online, fallback estático e exclusão da API.');
 

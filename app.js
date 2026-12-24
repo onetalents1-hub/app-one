@@ -1,6 +1,6 @@
 import {CONFIG} from './config.js?v=0.4.1';
 import * as api from './auth.js?v=0.4.1';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.4.1';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.5.1';
 import {renderGestao} from './gestao.js?v=0.5.0';
 import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.1';
 import {renderRecepcao,resetRecepcao} from './recepcao.js?v=0.5.0';

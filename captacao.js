@@ -348,7 +348,7 @@ async function teamCaptures(root,c){
  if(!internal(c))return;const p=panel('Carteira da equipe');root.append(p);
  const [locs,equipe]=await Promise.all([locations(true),api.rpc('consultar_equipe').catch(()=>[])]);
  if(!current(c,root))return;
- const map=new Map(equipe.map(u=>[u.id,u.nome_completo]));const filter=captureFilters(locs,{team:true});const list=e('div','cap-records');p.append(filter.form,list);
+ const map=new Map(equipe.map(u=>[u.id,u.nome_completo]));const filter=captureFilters(locs,{team:true});const list=e('div','cap-records');const feedback=e('div','message');feedback.hidden=true;feedback.setAttribute('role','status');p.append(filter.form,feedback,list);
  let seq=0;
  async function load(page=0){
   let f;try{f=filter.values()}catch(err){list.replaceChildren(msg(err.message));return}
@@ -379,6 +379,9 @@ async function teamCaptures(root,c){
      const actions=e('div','actions');if(can(c,'agendamentos.visualizar')){const a=e('a','secondary cap-wa-link','Abrir agendamentos');a.href='#agendamentos';actions.append(a);}
      if(a!==null&&a>=18)actions.append(btn('Corrigir cadastro','secondary',()=>editPerson(card,c,person,()=>load(page))));
      else actions.append(btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.id)));
+     if(admin(c))actions.append(btn('Excluir','cap-delete-button',()=>deleteCapture(card,c,row,async text=>{
+      if(!current(c,root))return;statusAt(feedback,text,true);await load(0);
+     })));
      card.append(actions);
     }
     list.append(card);
@@ -389,6 +392,77 @@ async function teamCaptures(root,c){
  }
  filter.form.addEventListener('submit',ev=>{ev.preventDefault();load()});await load();
 }
+
+const DELETE_COUNTS=[
+ ['captacoes','Registros de captação'],['reabordagens','Reabordagens (incluídas nos registros acima)'],
+ ['contatos','Contatos realizados'],['agendamentos','Agendamentos'],['recuperacoes','Recuperações'],
+ ['recepcoes','Recepções / fichas'],['atendimentos','Atendimentos'],['negociacoes','Negociações'],
+ ['propostas','Propostas'],['correcoes','Solicitações de correção'],['eventos','Eventos vinculados'],
+ ['notificacoes','Notificações'],['responsaveis','Responsáveis sem outros vínculos']
+];
+const DELETE_BLOCKS={
+ fechamento:'Há fechamento, proposta aceita ou conversão em talento.',
+ talento:'A pessoa já possui registro de talento.',
+ documentos:'Existem documentos ou arquivos associados à pessoa.',
+ autorizacoes_restricoes:'Existem autorizações ou restrições de contato registradas.'
+};
+async function deleteCapture(card,c,row,after){
+ if(!admin(c)||!can(c,'captacao.editar')||card.querySelector('.cap-delete-preview'))return;
+ const pane=e('section','cap-delete-preview');pane.setAttribute('aria-label','Confirmação de exclusão');card.append(pane);
+ let busy=false;
+ function cancel(){if(!busy)pane.remove();}
+ function loading(){pane.replaceChildren(e('h3','','Excluir captação'),e('p','cap-help','Consultando os registros vinculados…'),btn('Cancelar','secondary',cancel));}
+ function fail(text){pane.replaceChildren(e('h3','','Excluir captação'),msg(text),add(e('div','actions'),btn('Consultar novamente','secondary',load),btn('Cancelar','secondary',cancel)));}
+ function paint(info,notice=''){
+  pane.replaceChildren(e('h3','','Excluir captação definitivamente'));
+  if(notice)pane.append(msg(notice));
+  if(!info||!['previsao','alterado','bloqueado'].includes(info.resultado)||!info.contagens){fail('Não foi possível identificar os registros vinculados.');return;}
+  pane.append(e('p','cap-delete-intro',info.tipo==='reabordagem'
+   ?'Somente esta reabordagem e seus registros vinculados serão excluídos. A captação original será preservada.'
+   :'A captação original e todas as reabordagens e registros vinculados serão excluídos.'));
+  pane.append(e('p','cap-help','Status atual: '+labelStatus(info.status)));
+  const counts=e('dl','cap-delete-counts');
+  for(const [key,label] of DELETE_COUNTS){
+   const n=Number(info.contagens[key])||0;
+   if(key==='captacoes'||key==='contatos'||key==='agendamentos'||n>0)counts.append(e('dt','',label),e('dd','',n));
+  }
+  pane.append(counts,e('p','cap-help',info.excluir_pessoa?'O cadastro da pessoa também será removido.':'O cadastro da pessoa será preservado caso tenha outros vínculos ou seja uma reabordagem.'));
+  if(!info.permitido){
+   pane.append(e('strong','','Exclusão bloqueada'));
+   for(const code of info.bloqueios||[])pane.append(e('p','cap-delete-intro',DELETE_BLOCKS[code]||'Há um vínculo protegido.'));
+   pane.append(e('p','cap-help','Trate esses registros no módulo correspondente antes de excluir.'),btn('Fechar','secondary',cancel));return;
+  }
+  pane.append(e('p','cap-delete-intro','A exclusão é permanente. Não será possível desfazer. Será mantido apenas o registro administrativo da operação.'));
+  const exit=btn('Cancelar','secondary',cancel);
+  const confirm=btn('Excluir definitivamente','cap-delete-confirm',async()=>{
+   if(busy||!current(c,pane))return;busy=true;confirm.disabled=exit.disabled=true;
+   const status=e('p','cap-help','Excluindo os registros vinculados…');pane.append(status);
+   try{
+    const result=await api.rpc('excluir_captacao',{p_captacao:row.id,p_acao:'excluir',p_confirmacao:info.confirmacao});
+    if(!current(c,pane))return;
+    if(result?.resultado==='excluido'){await after('Captação excluída com sucesso. Os registros vinculados foram removidos.');}
+    else if(result?.resultado==='alterado')paint(result,'Os dados vinculados mudaram. Revise a lista e confirme novamente.');
+    else if(result?.resultado==='bloqueado')paint(result,'A exclusão foi interrompida para proteger registros vinculados.');
+    else if(result?.resultado==='nao_encontrado'){await after('O registro não está mais disponível. A carteira foi atualizada.');}
+    else fail('Não foi possível confirmar a exclusão. Consulte novamente antes de tentar.');
+   }catch{if(current(c,pane))fail('Não foi possível confirmar a exclusão. Consulte novamente antes de tentar.');}
+   finally{busy=false;confirm.disabled=exit.disabled=false;}
+  });
+  pane.append(add(e('div','actions'),exit,confirm));pane.scrollIntoView({block:'nearest',behavior:'smooth'});
+ }
+ async function load(){
+  if(busy||!current(c,pane))return;busy=true;loading();
+  try{
+   const info=await api.rpc('excluir_captacao',{p_captacao:row.id,p_acao:'prever'});
+   if(!current(c,pane))return;
+   if(info?.resultado==='nao_encontrado'){await after('O registro não está mais disponível. A carteira foi atualizada.');return;}
+   paint(info);
+  }catch{if(current(c,pane))fail('Não foi possível consultar a exclusão. Confira sua permissão e tente novamente.');}
+  finally{busy=false;}
+ }
+ await load();
+}
+
 function inlineEditor(card,c,fields,action,after){
  if(card.querySelector('form'))return;const form=e('form','cap-inline-form');const grid=e('div','cap-fields');grid.append(...fields.map(f=>f.wrap));
  const message=e('div','message');message.hidden=true;const b=e('button','primary','Salvar');b.type='submit';form.append(grid,message,add(e('div','actions'),b,btn('Cancelar','secondary',()=>form.remove())));card.append(form);

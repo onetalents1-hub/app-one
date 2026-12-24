@@ -19,7 +19,7 @@ class N{
  addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)}
  async fire(k){for(const fn of this.listeners[k]||[])await fn({preventDefault(){}});await new Promise(r=>setTimeout(r,0))}
  querySelectorAll(s){const tags=s.split(',').map(t=>t.trim().toUpperCase());return descend(this).filter(x=>tags.includes(x.tagName))}
- querySelector(s){return this.querySelectorAll(s)[0]||null}
+ querySelector(s){if(s.startsWith('.'))return descend(this).find(x=>x.className.split(' ').includes(s.slice(1)))||null;return this.querySelectorAll(s)[0]||null}
  reportValidity(){return true}
  scrollIntoView(){} focus(){}
  reset(){for(const n of this.querySelectorAll('input,select,textarea')){n.value=n.tagName==='SELECT'?(n._children[0]?.value||''):'';n.checked=false}}
@@ -32,18 +32,29 @@ const loc={id:local,unidade_id:unit,nome_local:'Local fictício',identificacao_u
 const exportSample={nome_completo:'Talento fictício',idade:20,telefone:'15999999990',local_nome:'Local fictício',observacoes:'Contato inicial',tipo:'primeira'};
 let exported=[exportSample,{...exportSample,nome_completo:'Menor fictício',idade:15,telefone:'15999999991',responsavel:'Responsável fictício',tipo:'reabordagem'}];
 let reply='cadastrado';const payloads=[];const requests=[];
+let teamRows=[{id:cap,pessoa_id:'fake-person',captador_id:user,data_captacao:'2026-12-23T12:00:00Z',status:'agendado',pessoa:{id:'fake-person',nome_completo:'Talento fictício',data_nascimento:'2000-01-01',telefone:'15999999990',ativo:true,consentimentos:[]},local:loc}];
+let deletionPreview={resultado:'previsao',permitido:true,bloqueios:[],tipo:'primeira',status:'agendado',excluir_pessoa:true,contagens:{captacoes:2,reabordagens:1,contatos:1,agendamentos:2},confirmacao:'fake-token'};
+let deletionChange=false;
 globalThis.fetch=async(url,o)=>{
  const path=new URL(url).pathname;const body=o.body?JSON.parse(o.body):null;requests.push([path,o.method,body]);
  if(path.includes('/auth/v1/token'))return Response.json({access_token:'teste',refresh_token:'teste-refresh',expires_in:3600});
  if(path.endsWith('/locais_captacao'))return Response.json(o.method==='POST'?[{...loc,...body}]:[loc]);
  if(path.endsWith('/registrar_captacao')){payloads.push(body.p_dados);return Response.json({resultado:reply,reabordagem_disponivel:true,captacao_id:cap})}
+ if(path.endsWith('/excluir_captacao')){
+  if(body.p_acao==='prever')return Response.json(deletionPreview);
+  if(deletionChange){deletionChange=false;deletionPreview={...deletionPreview,contagens:{...deletionPreview.contagens,contatos:2},confirmacao:'updated-token'};return Response.json({...deletionPreview,resultado:'alterado'});}
+  assert.equal(body.p_confirmacao,deletionPreview.confirmacao);
+  teamRows=[];return Response.json({resultado:'excluido'});
+ }
+ if(path.endsWith('/captacoes'))return Response.json(teamRows);
+ if(path.endsWith('/consultar_equipe'))return Response.json([{id:user,nome_completo:'Captadora fictícia'}]);
  if(path.endsWith('/lista_whatsapp_captacoes'))return Response.json({registros:exported,omitidos:1});
  if(path.endsWith('/minhas_captacoes'))return Response.json([{captacao_id:cap,nome_completo:'Talento fictício',idade:20,telefone:'15999999990',data_captacao:'2026-12-23T12:00:00Z',status:'agendado',tipo:'primeira',local_nome:'Local fictício'}]);
  if(path.endsWith('/resumo_minhas_captacoes'))return Response.json({primeiras:1,reabordagens:0,agendados:1,compareceram:0,contratados:0,conversao_contratos:0});
  if(path.endsWith('/captacoes_solicitacoes_correcao'))return Response.json([{id:'fake-correction'}]);
  return Response.json([]);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../captacao.js?v=0.4.1');await api.login('teste','ficticia',false);
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../captacao.js?v=0.5.1');await api.login('teste','ficticia',false);
 const context={profile:{id:user,nome_completo:'Captadora fictícia'},permissions:new Set(['captacao.visualizar','captacao.cadastrar']),units:[{id:unit,nome:'Sorocaba'}],roles:[{nome:'captador'}],active:()=>true};
 const find=(predicate)=>descend(root).find(predicate);
 const input=name=>find(n=>n.name===name);
@@ -110,6 +121,27 @@ await button('Solicitar correção').fire('click');const correction=find(n=>n.ta
 await find(n=>n.className==='cap-inline-form').fire('submit');
 assert(requests.some(([path,method,body])=>path.endsWith('/captacoes_solicitacoes_correcao')&&method==='POST'&&body.captacao_id===cap));
 const adm={...context,roles:[{nome:'administrador'}],permissions:new Set([...context.permissions,'captacao.editar'])};
+await mod.renderCaptacao(root,{...adm,roles:[{nome:'gestor'}]},'equipe');assert(!button('Excluir'));
+await mod.renderCaptacao(root,adm,'equipe');assert(button('Corrigir cadastro'));assert(button('Excluir'));
+await button('Excluir').fire('click');
+assert(root.textContent.includes('Contatos realizados'));
+assert(root.textContent.includes('Agendamentos'));
+assert(root.textContent.includes('A exclusão é permanente'));
+assert(button('Excluir definitivamente'));
+await button('Cancelar').fire('click');
+assert(!button('Excluir definitivamente'));
+assert(!requests.some(([path,method,body])=>path.endsWith('/excluir_captacao')&&body.p_acao==='excluir'));
+deletionPreview={...deletionPreview,permitido:false,bloqueios:['fechamento']};
+await button('Excluir').fire('click');assert(root.textContent.includes('Exclusão bloqueada'));assert(!button('Excluir definitivamente'));
+await button('Fechar').fire('click');
+deletionPreview={...deletionPreview,permitido:true,bloqueios:[]};
+await button('Excluir').fire('click');deletionChange=true;await button('Excluir definitivamente').fire('click');
+assert(root.textContent.includes('Os dados vinculados mudaram'));
+assert(button('Excluir definitivamente'));
+await button('Excluir definitivamente').fire('click');
+assert(root.textContent.includes('Captação excluída com sucesso'));
+assert(root.textContent.includes('Nenhuma captação encontrada'));
+assert(requests.some(([path,method,body])=>path.endsWith('/excluir_captacao')&&body.p_confirmacao==='updated-token'));
 await mod.renderCaptacao(root,adm,'locais');assert(button('+ Cadastrar local'));await button('+ Cadastrar local').fire('click');
 const setLabel=(label,value)=>{const l=find(n=>n.tagName==='LABEL'&&n.textContent.startsWith(label));l._children.find(x=>x instanceof N).value=value};
 setLabel('Nome do estabelecimento','Local teste');setLabel('Tipo','evento');
