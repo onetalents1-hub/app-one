@@ -8,7 +8,14 @@ const notice=(text,ok=false)=>e('div','message'+(ok?' ok':''),text);
 const can=(c,p)=>c.permissions.has(p);
 const isAdmin=c=>c.roles.some(x=>x.nome==='administrador');
 export const roleLabels={administrador:'Administrador',gestor:'Gestor',supervisor:'Supervisor',captador:'Captador',agendador:'Agendador',recepcionista:'Recepção',avaliador:'Consultor de atendimento',comercial:'Comercial',operacional:'Operacional',administrativo:'Administrativo'};
-const roleName=r=>roleLabels[r?.nome]||r?.nome||'—';
+export const roleName=r=>r?.nome_exibicao||roleLabels[r?.nome]||r?.nome||'—';
+export const roleType=r=>r?.tipo_funcional||r?.nome;
+export const sortRoles=roles=>[...roles].sort((a,b)=>(a.nivel??100)-(b.nivel??100)||roleName(a).localeCompare(roleName(b),'pt-BR'));
+const isOriginal=r=>!String(r?.nome||'').startsWith('personalizado_');
+const functionalTypes=Object.entries(roleLabels).filter(([code])=>code!=='administrador');
+async function allRows(table,params){
+ const out=[];for(let offset=0;;offset+=500){const rows=await api.rows(table,{...params,limit:'500',offset:String(offset)});out.push(...rows);if(rows.length<500)return out}
+}
 const permLabels={captacao:'Captação',agendamentos:'Agendamentos',contatos:'Contatos',atendimentos:'Atendimentos',negociacao:'Negociação comercial',recepcao:'Recepção',talentos:'Talentos',clientes:'Clientes',oportunidades:'Oportunidades',trabalhos:'Trabalhos',escalas:'Escalas',propostas:'Propostas',dashboard:'Dashboard',relatorios:'Relatórios',auditoria:'Histórico',notificacoes:'Notificações',usuarios:'Usuários',configuracoes:'Configurações'};
 export const scopeLabels={perfil:'Padrão dos perfis',proprios:'Somente registros próprios',equipe:'Próprios e da equipe subordinada',todos:'Todos das unidades autorizadas'};
 export const customizableCodes=new Set(['captacao.visualizar','captacao.cadastrar','captacao.editar','agendamentos.visualizar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','contatos.visualizar','contatos.cadastrar','contatos.editar','recepcao.visualizar','recepcao.editar','dashboard.visualizar','notificacoes.visualizar','notificacoes.editar','negociacao.visualizar','negociacao.editar','negociacao.recuperar']);
@@ -51,14 +58,14 @@ export async function renderGestao(root,c,navigate){
  async function load(){
   const [people,roles,links,units,members,permissions,bindings]=await Promise.all([
    api.rows('usuarios',{select:'id,nome_completo,email,telefone,email_contato,cargo,data_inicio,superior_id,ativo,observacoes,escopo_registros',order:'nome_completo.asc',limit:'1000'}),
-   api.rows('perfis',{select:'id,nome,descricao,ativo',order:'nome.asc'}),
+   allRows('perfis',{select:'id,nome,nome_exibicao,tipo_funcional,nivel,descricao,ativo',order:'id.asc'}),
    api.rows('usuarios_perfis',{select:'usuario_id,perfil_id,ativo',ativo:'eq.true'}),
    api.rows('unidades',{select:'id,nome,ativo',ativo:'eq.true',order:'nome.asc'}),
    api.rows('usuarios_unidades',{select:'usuario_id,unidade_id,unidade_principal,ativo',ativo:'eq.true'}),
    api.rows('permissoes',{select:'id,codigo,modulo,descricao,ativo',ativo:'eq.true'}),
-   api.rows('perfis_permissoes',{select:'perfil_id,permissao_id,ativo',ativo:'eq.true',limit:'1000'})
+   allRows('perfis_permissoes',{select:'perfil_id,permissao_id,ativo',ativo:'eq.true',order:'id.asc'})
   ]);
-  return {people,roles,links,units,members,permissions,bindings};
+  return {people,roles:sortRoles(roles),links,units,members,permissions,bindings};
  }
  function drawTabs(){tabs.replaceChildren(...tabsList.map(([id,label])=>btn(label,'cap-tab'+(tab===id?' active':''),()=>{tab=id;draw()})))}
  async function draw(message=''){
@@ -69,7 +76,7 @@ export async function renderGestao(root,c,navigate){
    body.replaceChildren();
    if(message)body.append(notice(message,true));
    if(tab==='usuarios')users();
-   else if(tab==='perfis')profiles();
+   else if(tab==='perfis')await profiles(current);
    else if(tab==='configuracoes')await settings(current);
    else if(tab==='catalogo')await renderCatalogo(body,{...c,active:()=>c.active()&&generation===current});
    else await history(current);
@@ -124,7 +131,7 @@ export async function renderGestao(root,c,navigate){
   const overrides=Object.fromEntries(individuals.map(x=>[dataset.permissions.find(p=>p.id===x.permissao_id)?.codigo,x.permitido]).filter(([k])=>customizableCodes.has(k)));
   const scope=pick('Escopo dos registros',Object.entries(scopeLabels),u?.escopo_registros||'perfil');
   const isSelectedAdmin=()=>dataset.roles.some(r=>r.nome==='administrador'&&roleSet.has(r.id));
-  const isSelectedExternal=()=>dataset.roles.some(r=>r.nome==='captador'&&roleSet.has(r.id))&&!dataset.roles.some(r=>['administrador','gestor','agendador','recepcionista','avaliador','supervisor'].includes(r.nome)&&roleSet.has(r.id));
+  const isSelectedExternal=()=>dataset.roles.some(r=>roleType(r)==='captador'&&roleSet.has(r.id))&&!dataset.roles.some(r=>['administrador','gestor','agendador','recepcionista','avaliador','supervisor'].includes(roleType(r))&&roleSet.has(r.id));
   const matrix=e('div','mg-individual'),scopeHelp=e('p','muted'),summary=e('div','mg-permissions');
   const personalSection=add(e('details','mg-detail'),e('summary','','Personalizar permissões por ação'),e('p','muted','Herdar usa o perfil; Permitir e Negar substituem a regra dos perfis. As funções internas e unidades continuam sendo exigidas.'),matrix);
   permissionsView.append(scope.wrap,scopeHelp,personalSection,summary);
@@ -170,11 +177,99 @@ export async function renderGestao(root,c,navigate){
   form.append(e('p','',u.nome_completo+' · '+u.email.split('@')[0]),e('p','muted','A senha atual não será exibida. Transmita a nova senha em particular e peça a troca em Minha conta.'),a.wrap,b.wrap,msg,add(e('div','actions'),save,btn('Cancelar','secondary',()=>draw())));
   p.append(form);body.replaceChildren(p);form.addEventListener('submit',async ev=>{ev.preventDefault();msg.hidden=false;if(a.input.value!==b.input.value){msg.textContent='As senhas não coincidem.';return}save.disabled=true;try{const result=await api.manageUser({acao:'senha',id:u.id,senha:a.input.value});a.input.value=b.input.value='';if(c.active()&&current===generation)draw(result.aviso||'Senha redefinida.')}catch(err){msg.textContent=err.message}finally{save.disabled=false}});
  }
- function profiles(){
-  const p=panel('Perfis de acesso');for(const role of dataset.roles.filter(x=>x.ativo)){
-   const perms=effectivePermissions([role.id],dataset.bindings,dataset.permissions),detail=e('details','mg-detail');
-   detail.append(e('summary','',roleName(role)+' · '+perms.length+' permissões'),e('p','muted',role.descricao||''),...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))));p.append(detail);
-  }body.append(p,e('p','notice','Combine perfis e ajuste as ações operacionais e o escopo no cadastro de cada funcionário. Os módulos futuros serão habilitados nas respectivas etapas.'));
+ async function profiles(current){
+  const p=panel('Cargos e perfis de acesso');
+  const counts=admin?await api.rpc('one_perfis_vinculos'):[];
+  if(!c.active()||current!==generation)return;
+  const countOf=role=>counts.find(x=>x.perfil_id===role.id)||{ativos:0,total:0};
+  const toolbar=e('div','mg-toolbar');
+  toolbar.append(e('p','muted','Nível 1 é o mais alto. O nível organiza os cargos; o superior responsável e as permissões continuam definidos separadamente.'));
+  if(mayCreate)toolbar.append(btn('+ Novo cargo','primary',()=>profileForm(null)));
+  p.append(toolbar);
+  const visible=dataset.roles.filter(x=>admin||x.ativo);
+  if(!visible.length)p.append(e('p','empty','Nenhum cargo disponível.'));
+  for(const role of visible){
+   const perms=effectivePermissions([role.id],dataset.bindings,dataset.permissions),detail=e('details','mg-detail'),count=countOf(role),protectedRole=role.nome==='administrador';
+   detail.append(e('summary','',role.nivel+' · '+roleName(role)+' · '+(role.ativo?'Ativo':'Inativo')+' · '+perms.length+' permissões'));
+   const info=add(e('div','role-profile-info'),e('p','muted',role.descricao||'Sem descrição.'));
+   if(admin){
+    info.append(e('p','muted','Função operacional: '+(roleLabels[roleType(role)]||roleType(role))+' · '+count.ativos+' vínculo(s) ativo(s) · '+count.total+' no histórico'));
+    if(protectedRole)info.append(e('p','muted','Administrador protegido — nível, situação e permissões não podem ser alterados.'));
+    else if(mayEdit){
+     const actions=e('div','mg-actions');
+     actions.append(btn('Editar cargo','secondary',()=>profileForm(role,count)));
+     const del=btn('Excluir cargo','secondary role-danger',()=>removeProfile(role));
+     del.disabled=count.total>0;
+     actions.append(del);
+     info.append(actions);
+     if(count.total>0)info.append(e('small','muted','A exclusão não é permitida enquanto houver vínculo atual ou histórico.'));
+    }
+   }
+   detail.append(info,...Array.from(new Set(perms.map(x=>x.modulo))).map(module=>add(e('div','mg-perm-row'),e('strong','',permLabels[module]||module),e('span','',perms.filter(x=>x.modulo===module).map(x=>x.codigo.split('.').at(-1)).join(' · ')))));
+   p.append(detail);
+  }
+  body.append(p);
+ }
+ async function removeProfile(role){
+  if(!mayEdit||role.nome==='administrador')return;
+  if(!window.confirm('Excluir definitivamente o cargo “'+roleName(role)+'”? As permissões do perfil serão removidas. Nenhum funcionário será excluído.'))return;
+  const current=++generation;
+  body.replaceChildren(e('p','empty','Excluindo cargo…'));
+  try{await api.rpc('one_perfil_excluir',{p_id:role.id});if(c.active()&&current===generation)await draw('Cargo excluído.')}
+  catch(err){if(c.active()&&current===generation){body.replaceChildren(notice(err.message||'Não foi possível excluir.'),btn('Voltar','secondary',()=>draw()))}}
+ }
+ function profileForm(role,count={ativos:0,total:0}){
+  if(role?.nome==='administrador'||(role?!mayEdit:!mayCreate))return;
+  const current=++generation,p=panel(role?'Editar cargo':'Novo cargo'),form=e('form','mg-form'),grid=e('div','mg-grid');
+  const nome=field('Nome do cargo *','text',role?roleName(role):'',true,{maxLength:100});
+  const nivel=field('Nível hierárquico *','number',role?.nivel??Math.min(999,Math.max(1,...dataset.roles.map(r=>r.nivel||1))+1),true,{min:2,max:999,step:1});
+  const tipo=pick('Função operacional *',[['','Selecione'],...functionalTypes],role?roleType(role):'');tipo.input.required=true;tipo.input.disabled=!!role&&isOriginal(role);
+  const ativo=pick('Situação',[['true','Ativo'],['false','Inativo']],role?.ativo===false?'false':'true');
+  if(role&&count.ativos>0)ativo.input.disabled=true;
+  grid.append(nome.wrap,nivel.wrap,tipo.wrap,ativo.wrap);
+  const descricao=field('Descrição','textarea',role?.descricao||'',false,{maxLength:1000,rows:3});
+  const selected=new Set(role?effectivePermissions([role.id],dataset.bindings,dataset.permissions).map(x=>x.codigo):[]);
+  const matrix=e('div','mg-individual'),total=e('p','muted');
+  function updateTotal(){total.textContent=selected.size+' permissões selecionadas'}
+  function drawPermissionMatrix(){
+   matrix.replaceChildren();
+   for(const module of [...new Set(dataset.permissions.map(x=>x.modulo))].sort()){
+    const block=add(e('div','mg-individual-group'),e('h4','',permLabels[module]||module));
+    for(const perm of dataset.permissions.filter(x=>x.modulo===module&&x.ativo!==false).sort((a,b)=>a.codigo.localeCompare(b.codigo))){
+     const code=perm.codigo,action=code.split('.').at(-1),label=actionLabels[action]||action;
+     const choice=check(label,code,selected.has(code),event=>{event.target.checked?selected.add(code):selected.delete(code);updateTotal()});
+     if(perm.descricao)choice.title=perm.descricao;
+     block.append(choice);
+    }
+    matrix.append(block);
+   }
+   updateTotal();
+  }
+  const copy=btn('Copiar permissões da função','secondary',()=>{
+   const base=dataset.roles.find(r=>r.nome===tipo.input.value&&r.ativo);
+   if(!base)return;
+   if(selected.size&&!window.confirm('Substituir a seleção atual pelas permissões da função original?'))return;
+   selected.clear();for(const perm of effectivePermissions([base.id],dataset.bindings,dataset.permissions))selected.add(perm.codigo);
+   drawPermissionMatrix();
+  });
+  function updateCopy(){copy.disabled=!dataset.roles.some(r=>r.nome===tipo.input.value&&r.ativo)}
+  tipo.input.addEventListener('change',updateCopy);updateCopy();drawPermissionMatrix();
+  const msg=e('div','message');msg.hidden=true;msg.role='status';
+  const save=e('button','primary',role?'Salvar alterações':'Criar cargo');save.type='submit';
+  form.append(grid,descricao.wrap,e('p','muted','A função operacional define quais rotinas o cargo pode exercer. As permissões abaixo autorizam as ações, respeitando a função e o escopo do funcionário.'));
+  if(role&&count.ativos>0)form.append(e('p','notice','Este cargo tem funcionários vinculados. Altere seus perfis antes de desativá-lo. Mudanças nas permissões afetam quem usa este cargo.'));
+  form.append(e('h3','','Permissões por módulo'),copy,total,matrix,msg,add(e('div','actions'),save,btn('Cancelar','secondary',()=>draw())));
+  p.append(form);body.replaceChildren(p);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();msg.hidden=false;
+   const data={nome:nome.input.value.trim(),descricao:descricao.input.value.trim(),nivel:Number(nivel.input.value),tipo_funcional:tipo.input.value,ativo:ativo.input.value==='true',permissoes:[...selected]};
+   if(!data.nome||!data.tipo_funcional||!Number.isInteger(data.nivel)||data.nivel<2||data.nivel>999){msg.textContent='Informe nome, função operacional e nível entre 2 e 999.';return}
+   if(role&&count.ativos>0&&!window.confirm('Salvar alterações neste cargo? As permissões dos funcionários vinculados podem mudar.'))return;
+   if(!selected.size&&data.ativo&&!window.confirm('Criar ou salvar um cargo ativo sem permissões próprias?'))return;
+   save.disabled=true;msg.hidden=true;
+   try{await api.rpc('one_perfil_salvar',{p_id:role?.id||null,p_dados:data});if(c.active()&&current===generation)await draw(role?'Cargo atualizado.':'Cargo criado.')}
+   catch(err){msg.hidden=false;msg.textContent=err.message||'Não foi possível salvar o cargo.'}finally{save.disabled=false}
+  });
  }
  async function settings(current){
   const p=panel('Configurações gerais'),config=await api.rows('configuracoes',{select:'chave,valor,descricao'});
