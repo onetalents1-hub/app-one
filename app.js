@@ -1,7 +1,7 @@
 import {CONFIG} from './config.js?v=0.4.1';
 import * as api from './auth.js?v=0.4.1';
 import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao,renderCaptacaoMobile,openMobileWhatsApp} from './captacao.js?v=0.6.0';
-import {renderGestao} from './gestao.js?v=0.5.0';
+import {renderGestao} from './gestao.js?v=0.6.1';
 import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.1';
 import {renderRecepcao,resetRecepcao} from './recepcao.js?v=0.5.0';
 import {renderNegociacao,resetNegociacao,openNegociacao} from './negociacao.js?v=0.5.0';
@@ -33,7 +33,7 @@ async function profile(){
  ]);
  if(!links.length)throw Error('Conta sem perfil autorizado.');
  const ids=links.map(x=>x.perfil_id);
- const roles=await api.rows('perfis',{select:'id,nome',id:'in.('+ids.join(',')+')',ativo:'eq.true'});
+ const roles=(await api.rows('perfis',{select:'id,nome,nome_exibicao,tipo_funcional',id:'in.('+ids.join(',')+')',ativo:'eq.true'})).map(r=>({...r,codigo:r.nome,nome:r.tipo_funcional||r.nome}));
  if(!roles.length)throw Error('Conta sem perfil ativo.');
  const permissions=await api.rpc('one_minhas_permissoes');
  if(!Array.isArray(permissions))throw Error('Não foi possível verificar as permissões.');
@@ -120,7 +120,7 @@ async function dashboard(root,id){
 function account(root){
  root.append(header('Minha conta','Gerencie seu acesso.'));
  const detail=panel('Perfil');const dl=el('dl','profile-details');
- for(const [name,value] of [['Nome completo',state.profile.nome_completo],['Usuário',state.currentUser.email?.split('@')[0]||'—'],['Perfis',state.roles.map(x=>x.nome).join(', ')],['Unidades',state.units.map(x=>x.nome).join(', ')||'—']])append(dl,el('dt','',name),el('dd','',value));
+ for(const [name,value] of [['Nome completo',state.profile.nome_completo],['Usuário',state.currentUser.email?.split('@')[0]||'—'],['Perfis',state.roles.map(x=>x.nome_exibicao||x.codigo||x.nome).join(', ')],['Unidades',state.units.map(x=>x.nome).join(', ')||'—']])append(dl,el('dt','',name),el('dd','',value));
  detail.append(dl);root.append(detail);
  const p=panel('Alterar senha');const form=el('form','account-form');const fields=[];
  for(const [i,label,autocomplete] of [[0,'Senha atual','current-password'],[1,'Nova senha','new-password'],[2,'Confirmar nova senha','new-password']]){const input=el('input');input.type='password';input.required=true;input.autocomplete=autocomplete;input.id='pw'+i;const l=el('label','',label);l.htmlFor=input.id;if(i>0)input.minLength=12;append(form,l,input);fields.push(input)}
@@ -186,7 +186,7 @@ $('menuToggle').addEventListener('click',()=>{if(matchMedia('(max-width:900px)')
 window.addEventListener('hashchange',()=>{if(state.profile)navigate(location.hash.slice(1))});window.addEventListener('online',connectStatus);window.addEventListener('offline',connectStatus);
 window.addEventListener('storage',event=>{if(event.key==='one.auth.v1'&&event.newValue===null&&state.profile){api.clearSession();reset('Sessão encerrada.')}})
 let checking=false;
-async function revalidate(){if(!state.profile||checking)return;checking=true;try{const fingerprint=()=>[[...state.permissions].sort().join(','),state.units.map(x=>x.id).sort().join(','),state.roles.map(x=>x.id).sort().join(','),state.profile.escopo_registros].join('|');const before=fingerprint();await profile();const after=fingerprint();if(state.mobileMode!=='full'&&(!mobileCanCapture()||(!external(state)&&!mobileManager())))selectMobileMode('full');else if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
+async function revalidate(){if(!state.profile||checking)return;checking=true;try{const fingerprint=()=>[[...state.permissions].sort().join(','),state.units.map(x=>x.id).sort().join(','),state.roles.map(x=>[x.id,x.nome,x.nome_exibicao].join(':')).sort().join(','),state.profile.escopo_registros].join('|');const before=fingerprint();await profile();const after=fingerprint();if(state.mobileMode!=='full'&&(!mobileCanCapture()||(!external(state)&&!mobileManager())))selectMobileMode('full');else if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){revalidate();if(state.mobileMode==='capture'&&state.mobileView==='resultados')render()}});setInterval(revalidate,60000);
 connectStatus();
 (async()=>{if(api.restoreSession()){try{await profile();showApp()}catch{await api.logout();reset('Entre novamente para continuar.')}}if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{})})();
