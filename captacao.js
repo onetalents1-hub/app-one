@@ -516,3 +516,144 @@ export async function renderCaptadorDashboard(root,c,navigate){
  period.input.addEventListener('change',load);await load();
 }
 
+
+// Module 04.1 — focused mobile workflow, using the same authenticated capture RPCs.
+const MOBILE_SITUACOES={
+ nao_abordado:'Ainda não abordada',aguardando_resposta:'Aguardando resposta',contatado:'Contato realizado',
+ agendado:'Agendada — aguardando visita',compareceu:'Compareceu — avaliação pendente',avaliacao_realizada:'Avaliação realizada',
+ em_negociacao:'Em negociação',fechamento_comercial:'Fechamento comercial',contrato_registrado:'Contrato registrado',
+ nao_compareceu:'Não compareceu',cancelado:'Agendamento cancelado',sem_interesse:'Sem interesse',contato_invalido:'Contato inválido',
+ encerrado:'Encerrada',reabordagem:'Recuperação / reabordagem',sem_fechamento:'Sem fechamento'
+};
+export function mobileWhatsAppMessage(name,rows){
+ return '*'+String(name||'Captador').trim()+' enviando '+rows.length+' '+(rows.length===1?'captação':'captações')+'.*\n\n'+formatCaptureList(rows);
+}
+export function mobileWhatsAppBatch(name,rows){
+ let selected=[],url=null;
+ for(const row of rows){
+  const next=[...selected,row], candidate=whatsappListUrl(mobileWhatsAppMessage(name,next));
+  if(!candidate)break;
+  selected=next;url=candidate;
+ }
+ return {selected,url};
+}
+export function mobileStatusLabel(status){return MOBILE_SITUACOES[status]||'Situação indisponível'}
+export async function openMobileWhatsApp(c,{row=null,notice,button}={}){
+ if(button?.disabled)return;
+ if(button)button.disabled=true;
+ const tell=(t,ok=false)=>{if(c.active()&&notice?.isConnected)statusAt(notice,t,ok)};
+ tell('Preparando mensagem…');
+ try{
+  const day=row?today(new Date(row.data_captacao)):today();
+  const data=await api.rpc('mobile_whatsapp_lista',{p_dia:day,p_captacao:row?.captacao_id||null});
+  if(!c.active())return;
+  if(!Array.isArray(data?.registros))throw Error('Lista indisponível.');
+  if(!data.registros.length){tell(row?'Este cadastro não está disponível para compartilhamento.':'Nenhuma captação de hoje pendente de encaminhamento.');return}
+  const {selected,url}=mobileWhatsAppBatch(c.profile.nome_completo,data.registros);
+  if(!url){tell('Esta mensagem é extensa demais para abrir pelo link do WhatsApp. Solicite auxílio ao gestor.');return}
+  const result=await api.rpc('mobile_whatsapp_registrar',{p_ids:selected.map(r=>r.captacao_id)});
+  if(!c.active())return;
+  if(result?.registrados!==selected.length)throw Error('Registro não confirmado.');
+  const remaining=data.registros.length-selected.length;
+  tell(remaining?selected.length+' captações encaminhadas para abrir no WhatsApp. Restam '+remaining+'; toque novamente para o próximo lote.':selected.length+' '+(selected.length===1?'captação preparada':'captações preparadas')+' para o WhatsApp.',true);
+  // Navigate in the same tab: mobile popup blockers do not require a second tap.
+  // A handoff is logged, not a confirmed WhatsApp delivery.
+  window.location.assign(url);
+ }catch{tell('Não foi possível preparar ou registrar a lista. Confira a conexão e tente novamente.')}
+ finally{if(button)button.disabled=false}
+}
+
+export async function renderCaptacaoMobile(root,c,view,go){
+ setOwner(c.profile.id);
+ const headings={nova:'Nova captação',minhas:'Minhas captações',resultados:'Meus resultados'};
+ const h=e('header','mobile-page-heading');
+ h.append(e('h1','',headings[view]||headings.nova));root.append(h);
+ const body=e('div','mobile-cap-body');root.append(body);
+ try{
+  if(view==='nova'&&can(c,'captacao.cadastrar'))await newCapture(body,c,go);
+  else if(view==='minhas'&&can(c,'captacao.visualizar'))await mobileMyCaptures(body,c);
+  else if(view==='resultados'&&can(c,'captacao.visualizar'))await mobileResults(body,c);
+  else body.append(msg('Seu perfil não tem permissão para acessar esta tela.'));
+ }catch{if(current(c,body))body.replaceChildren(msg('Não foi possível carregar esta tela. Verifique a conexão.'),btn('Tentar novamente','secondary',()=>go(view)))}
+}
+function mobilePeriod(defaultValue='hoje'){
+ const form=e('form','mobile-period');const period=field('Período',{options:[['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês'],['anterior','Mês anterior'],['personalizado','Personalizado']],value:defaultValue});
+ const from=field('De',{type:'date',value:periodRange(defaultValue).p_inicio});
+ const to=field('Até',{type:'date',value:today()});
+ const dates=add(e('div','mobile-range'),from.wrap,to.wrap);dates.hidden=true;
+ const apply=e('button','secondary','Aplicar período');apply.type='submit';apply.hidden=true;
+ form.append(period.wrap,dates,apply);
+ const handlers=[];
+ period.input.addEventListener('change',()=>{const custom=val(period)==='personalizado';dates.hidden=apply.hidden=!custom;if(!custom)handlers.forEach(f=>f())});
+ form.addEventListener('submit',ev=>{ev.preventDefault();handlers.forEach(f=>f())});
+ return {form,onChange:f=>handlers.push(f),range:()=>{const r=val(period)==='personalizado'?{p_inicio:val(from),p_fim:val(to)}:periodRange(val(period));if(!r.p_inicio||!r.p_fim||r.p_inicio>r.p_fim)throw Error('Selecione um período válido.');return r}};
+}
+async function mobileMyCaptures(root,c){
+ const filter=mobilePeriod(), list=e('div','mobile-records'), totals=e('div','mobile-summary-line');
+ root.append(filter.form,totals,list);
+ let seq=0;
+ async function load(page=0){
+  let r;try{r=filter.range()}catch(err){list.replaceChildren(msg(err.message));return}
+  const request=++seq;list.replaceChildren(e('p','empty','Consultando suas captações…'));totals.replaceChildren();
+  try{
+   const [s,rows]=await Promise.all([api.rpc('resumo_minhas_captacoes',{...r,p_local:null}),api.rpc('minhas_captacoes',{...r,p_local:null,p_status:null,p_busca:null,p_tipo:null,p_limite:51,p_offset:page*50})]);
+   if(!current(c,root)||seq!==request)return;
+   const shown=rows.slice(0,50);
+   let situations=null;
+   if(shown.length)try{situations=await api.rpc('mobile_situacoes',{p_ids:shown.map(a=>a.captacao_id)})}catch{}
+   if(!current(c,root)||seq!==request)return;
+   const byId=new Map((Array.isArray(situations)?situations:[]).map(x=>[x.captacao_id,x]));
+   totals.append(e('strong','',Number(s.primeiras||0)+Number(s.reabordagens||0)),e('span','muted',' captações no período'));
+   list.replaceChildren();
+   for(const row of shown){
+    const info=byId.get(row.captacao_id), card=e('article','mobile-record');
+    const status=info?mobileStatusLabel(info.situacao):labelStatus(row.status);
+    const cardName=add(e('div','mobile-record-title'),e('h3','',row.nome_completo),e('span','muted',row.idade==null?'Idade não informada':row.idade+' anos'));
+    const badge=e('span','mobile-stage'+(['fechamento_comercial','contrato_registrado'].includes(info?.situacao)?' positive':info?.situacao==='nao_abordado'?' attention':''),status);
+    card.append(cardName,badge,e('p','mobile-record-details',[row.local_nome,formatDate(row.data_captacao),typeName(row.tipo)].filter(Boolean).join(' · ')));
+    if(row.telefone)card.append(e('p','mobile-record-details',(row.contato_responsavel?'Responsável: ':'Telefone: ')+formatPhone(row.telefone)));
+    if(row.data_agendamento)card.append(e('p','mobile-record-details','Agendamento: '+formatDate(row.data_agendamento)));
+    const notice=e('div','message');notice.hidden=true;notice.setAttribute('role','status');
+    const share=btn(info?.whatsapp_solicitado?'Reenviar WhatsApp':'Enviar WhatsApp','mobile-wa-small',()=>openMobileWhatsApp(c,{row,notice,button:share}));
+    const correction=btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.captacao_id));
+    if(info)card.append(e('p','mobile-handoff',info.whatsapp_solicitado?'WhatsApp: encaminhamento solicitado':'WhatsApp: ainda não solicitado'));
+    card.append(add(e('div','mobile-record-actions'),correction,share),notice);list.append(card);
+   }
+   if(!shown.length)list.append(e('p','empty','Nenhuma captação neste período.'));
+   if(rows.length>50||page>0)paginator(list,page,rows.length>50,load);
+  }catch{if(current(c,root)&&seq===request)list.replaceChildren(msg('Não foi possível consultar suas captações.'),btn('Tentar novamente','secondary',()=>load(page)))}
+ }
+ filter.onChange(()=>load());await load();
+}
+const stages=[['Pessoas captadas','total'],['Tentativas de contato','tentativas'],['Contatos realizados','contatos'],['Agendamentos','agendamentos'],['Comparecimentos','comparecimentos'],['Avaliações realizadas','avaliacoes'],['Fechamentos comerciais','fechamentos'],['Contratos registrados','contratos']];
+const pending=[['Ainda não abordadas','nao_abordado'],['Aguardando resposta','aguardando_resposta'],['Contatadas — sem agendamento','contatado'],['Agendadas — aguardando visita','agendado'],['Não compareceram','nao_compareceu'],['Cancelaram','cancelado'],['Sem interesse','sem_interesse'],['Contato inválido','contato_invalido'],['Recuperação / reabordagem','reabordagem'],['Compareceram — avaliação pendente','compareceu'],['Avaliadas — sem fechamento','avaliacao_realizada'],['Em negociação','em_negociacao'],['Encerradas','encerrado'],['Sem fechamento','sem_fechamento']];
+async function mobileResults(root,c){
+ const filter=mobilePeriod('semana'),body=e('div','mobile-results');
+ root.append(filter.form,body);
+ let seq=0;
+ async function load(){
+  let r;try{r=filter.range()}catch(err){body.replaceChildren(msg(err.message));return}
+  const request=++seq;body.replaceChildren(e('p','empty','Consultando seus resultados…'));
+  try{
+   const s=await api.rpc('mobile_resultados',r);
+   if(!current(c,root)||request!==seq)return;
+   if(!s||typeof s.total!=='number')throw Error('Dados indisponíveis');
+   const number=k=>Number(s[k]||0);
+   const percent=s.total?(100*number('fechamentos')/s.total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+   const hero=e('section','mobile-results-hero');
+   hero.append(e('p','','Pessoas captadas'),e('strong','mobile-results-total',s.total),e('small','',number('reabordagens')+' reabordagens no período'));
+   const metrics=e('div','mobile-results-metrics');
+   for(const [label,value] of [['Fechamentos',number('fechamentos')],['Conversão',percent],['Contratos registrados',number('contratos')]])metrics.append(add(e('div'),e('strong','',value),e('span','',label)));
+   hero.append(metrics);
+   const funnel=panel('Evolução das captações');
+   for(const [label,key] of stages){
+    const progress=e('progress');progress.max=Math.max(s.total,number(key),1);progress.value=number(key);progress.setAttribute('aria-label',label);
+    funnel.append(add(e('div','mobile-funnel-row'),add(e('div','mobile-funnel-label'),e('span','',label),e('strong','',number(key))),progress));
+   }
+   const attention=panel('Pontos de atenção');
+   for(const [label,key] of pending)attention.append(add(e('div','mobile-attention-row'+(['nao_abordado','aguardando_resposta','nao_compareceu'].includes(key)?' priority':'')),e('span','',label),e('strong','',Number(s.situacoes?.[key]||0))));
+   body.replaceChildren(hero,funnel,attention,e('p','cap-help','Os resultados seguem a data da primeira captação, mesmo quando a evolução acontece depois. Reabordagens são mostradas separadamente, sem duplicar pessoas. Fechamento comercial não equivale à formalização do contrato.'));
+  }catch{if(current(c,root)&&seq===request)body.replaceChildren(msg('Não foi possível consultar seus resultados.'),btn('Tentar novamente','secondary',load))}
+ }
+ filter.onChange(load);await load();
+}

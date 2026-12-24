@@ -48,13 +48,17 @@ globalThis.fetch=async(url,o)=>{
  }
  if(path.endsWith('/captacoes'))return Response.json(teamRows);
  if(path.endsWith('/consultar_equipe'))return Response.json([{id:user,nome_completo:'Captadora fictícia'}]);
+ if(path.endsWith('/mobile_resultados'))return Response.json({total:3,reabordagens:1,tentativas:2,contatos:1,agendamentos:1,comparecimentos:0,avaliacoes:0,fechamentos:0,contratos:0,situacoes:{nao_abordado:1,aguardando_resposta:1,agendado:1}});
+ if(path.endsWith('/mobile_situacoes'))return Response.json([{captacao_id:cap,situacao:'agendado',whatsapp_solicitado:false}]);
+ if(path.endsWith('/mobile_whatsapp_lista'))return Response.json({registros:[{...exportSample,captacao_id:cap}],omitidos:0});
+ if(path.endsWith('/mobile_whatsapp_registrar'))return Response.json({registrados:body.p_ids.length});
  if(path.endsWith('/lista_whatsapp_captacoes'))return Response.json({registros:exported,omitidos:1});
  if(path.endsWith('/minhas_captacoes'))return Response.json([{captacao_id:cap,nome_completo:'Talento fictício',idade:20,telefone:'15999999990',data_captacao:'2026-12-23T12:00:00Z',status:'agendado',tipo:'primeira',local_nome:'Local fictício'}]);
  if(path.endsWith('/resumo_minhas_captacoes'))return Response.json({primeiras:1,reabordagens:0,agendados:1,compareceram:0,contratados:0,conversao_contratos:0});
  if(path.endsWith('/captacoes_solicitacoes_correcao'))return Response.json([{id:'fake-correction'}]);
  return Response.json([]);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../captacao.js?v=0.5.1');await api.login('teste','ficticia',false);
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../captacao.js?v=0.6.0');await api.login('teste','ficticia',false);
 const context={profile:{id:user,nome_completo:'Captadora fictícia'},permissions:new Set(['captacao.visualizar','captacao.cadastrar']),units:[{id:unit,nome:'Sorocaba'}],roles:[{nome:'captador'}],active:()=>true};
 const find=(predicate)=>descend(root).find(predicate);
 const input=name=>find(n=>n.name===name);
@@ -149,3 +153,17 @@ await form().fire('submit');
 assert(requests.some(([path,method,body])=>path.endsWith('/locais_captacao')&&method==='POST'&&body.nome_local==='Local teste'));
 console.log('PASS: fluxo simulado de captação de menor, duplicidade, reabordagem, telefone compartilhado, consulta própria, correção e local administrativo.');
 
+
+root.replaceChildren();await mod.renderCaptacaoMobile(root,context,'nova',()=>{});
+assert(root.textContent.includes('Nova captação'));assert(button('Salvar captação'));
+root.replaceChildren();await mod.renderCaptacaoMobile(root,context,'minhas',()=>{});
+assert(root.textContent.includes('Agendada — aguardando visita'));assert(root.textContent.includes('WhatsApp: ainda não solicitado'));
+assert(!button('Excluir'));assert(!input('lista_whatsapp'));
+let opened='';window.location={assign:url=>{opened=url}};
+await button('Enviar WhatsApp').fire('click');
+assert(opened.startsWith('https://wa.me/?text='));assert(decodeURIComponent(opened).includes('enviando 1 captação'));
+assert(requests.some(([p,,b])=>p.endsWith('/mobile_whatsapp_registrar')&&b.p_ids[0]===cap));
+root.replaceChildren();await mod.renderCaptacaoMobile(root,context,'resultados',()=>{});
+assert(root.textContent.includes('Evolução das captações'));assert(root.textContent.includes('Ainda não abordadas'));assert(root.textContent.includes('Contratos registrados'));
+assert(!button('Excluir'));assert(!button('Salvar captação'));
+console.log('PASS: DOM simulado mobile — nova captação, carteira, WhatsApp direto e resultados.');

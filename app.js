@@ -1,6 +1,6 @@
 import {CONFIG} from './config.js?v=0.4.1';
 import * as api from './auth.js?v=0.4.1';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao} from './captacao.js?v=0.5.1';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao,renderCaptacaoMobile,openMobileWhatsApp} from './captacao.js?v=0.6.0';
 import {renderGestao} from './gestao.js?v=0.5.0';
 import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.1';
 import {renderRecepcao,resetRecepcao} from './recepcao.js?v=0.5.0';
@@ -17,12 +17,12 @@ const groups=[
  {label:'Controle',items:[['agenda','▦',['agendamentos.visualizar','trabalhos.visualizar']],['relatorios','∿',['relatorios.visualizar']]]},
  {label:'Administração',items:[['gestao','⚙',['usuarios.visualizar','configuracoes.visualizar','auditoria.visualizar']]]}
 ];
-const state={profile:null,roles:[],permissions:new Set(),units:[],route:'dashboard',renderId:0,period:'mes',unit:'all',currentUser:null};
+const state={profile:null,roles:[],permissions:new Set(),units:[],route:'dashboard',renderId:0,period:'mes',unit:'all',currentUser:null,mobileMode:'full',mobileView:'nova'};
 const has=(...p)=>p.some(code=>state.permissions.has(code));
 const allowed=(route)=> (route==='agendamentos'||route==='agenda'||route==='avaliacoes'||route==='atendimento')&&state.profile&&external({roles:state.roles})?false:route==='conta'||(route==='notificacoes'&&has('notificacoes.visualizar'))||groups.some(g=>g.items.some(([r,,p])=>r===route&&has(...p)));
 function message(node,msg,ok=false){node.hidden=!msg;node.textContent=msg;node.classList.toggle('ok',ok)}
 function closeMenu(){document.body.classList.remove('menu-open');$('scrim').hidden=true;$('menuToggle').setAttribute('aria-expanded','false')}
-function navigate(route){if(!state.profile)return;const fallback=groups.flatMap(g=>g.items).find(([r])=>allowed(r))?.[0]||'conta';const next=allowed(route)?route:fallback;state.route=next;const hash='#'+next;if(location.hash!==hash)history.replaceState(null,'',hash);closeMenu();render()}
+function navigate(route){if(!state.profile)return;if(state.mobileMode!=='full'){render();return;}const fallback=groups.flatMap(g=>g.items).find(([r])=>allowed(r))?.[0]||'conta';const next=allowed(route)?route:fallback;state.route=next;const hash='#'+next;if(location.hash!==hash)history.replaceState(null,'',hash);closeMenu();render()}
 async function profile(){
  const user=await api.currentUser();const id=user.id;
  const users=await api.rows('usuarios',{select:'id,nome_completo,email,ativo,escopo_registros',id:'eq.'+id,ativo:'eq.true'});
@@ -42,7 +42,7 @@ async function profile(){
  const units=allUnits||unitIds.length?await api.rows('unidades',{select:'id,nome',ativo:'eq.true',...(allUnits?{}:{id:'in.('+unitIds.join(',')+')'})}):[];
  Object.assign(state,{profile:users[0],currentUser:user,roles,permissions:new Set(permissions),units});
 }
-function drawNav(){const nav=$('navigation');nav.replaceChildren();for(const g of groups){const items=g.items.filter(([r])=>allowed(r));if(!items.length)continue;if(g.label)nav.append(el('p','nav-group',g.label));for(const [route,icon] of items){const b=button('','nav-button'+(state.route===route?' active':''),()=>navigate(route));if(state.route===route)b.setAttribute('aria-current','page');append(b,el('span','nav-icon',icon),el('span','',headings[route]));nav.append(b)}}}
+function drawNav(){$('mobileModeToggle').hidden=!(state.mobileMode==='full'&&narrowDevice()&&mobileManager());const nav=$('navigation');nav.replaceChildren();for(const g of groups){const items=g.items.filter(([r])=>allowed(r));if(!items.length)continue;if(g.label)nav.append(el('p','nav-group',g.label));for(const [route,icon] of items){const b=button('','nav-button'+(state.route===route?' active':''),()=>navigate(route));if(state.route===route)b.setAttribute('aria-current','page');append(b,el('span','nav-icon',icon),el('span','',headings[route]));nav.append(b)}}}
 function header(title,subtitle){return append(el('header','page-heading'),append(el('div'),el('h1','',title),el('p','muted',subtitle)))}
 function panel(title,extra){const p=el('section','panel');const h=append(el('div','panel-title'),el('h2','',title));if(extra)h.append(el('span','',extra));p.append(h);return p}
 function empty(text){return el('p','empty',text)}
@@ -130,21 +130,64 @@ function account(root){
 }
 async function notifications(root,id){root.append(header('Notificações','Avisos direcionados à sua conta'));const p=panel('Últimas notificações');root.append(p);try{const rows=await api.rows('notificacoes',{select:'titulo,mensagem,lida,created_at',usuario_id:'eq.'+state.profile.id,order:'created_at.desc',limit:'30'});if(id!==state.renderId)return;rows.forEach(n=>{const row=append(el('div','list-row'),append(el('div'),el('strong','',n.titulo),el('small','',n.mensagem)),el('span','status-pill',n.lida?'Lida':'Nova'));p.append(row)});if(!rows.length)p.append(empty('Você não tem notificações.'))}catch{p.append(empty('Não foi possível consultar as notificações.'))}}
 function future(root,route){root.append(header(headings[route],'Módulo em preparação'));const p=panel(headings[route]);p.append(empty('A estrutura de acesso está pronta. As operações deste módulo serão desenvolvidas na próxima etapa específica.'));p.append(button('Voltar ao início','secondary',()=>navigate('dashboard')));root.append(p)}
-function render(){const id=++state.renderId;const root=$('content');root.replaceChildren();$('breadcrumb').textContent=headings[state.route];drawNav();const context={profile:state.profile,roles:state.roles,permissions:state.permissions,units:state.units,active:()=>id===state.renderId&&!!state.profile};if(state.route==='captacao')renderCaptacao(root,context).catch(()=>{if(context.active())root.append(empty('Falha ao carregar a captação.'))});else if(state.route==='agendamentos'||(state.route==='agenda'&&agendaAllowed(context)))renderAgenda(root,context,state.route==='agenda'?'calendario':'fila').catch(()=>{if(context.active())root.append(empty('Não foi possível carregar agendamentos.'))});else if(state.route==='avaliacoes')renderRecepcao(root,context,(route,visit,unidade)=>{if(visit)openNegociacao(visit,unidade);navigate(route)}).catch(()=>{if(context.active())root.append(empty('Falha ao carregar a recepção.'))});else if(state.route==='atendimento')renderNegociacao(root,context).catch(()=>{if(context.active())root.append(empty('Falha ao carregar o atendimento comercial.'))});else if(state.route==='dashboard'&&external(context))renderCaptadorDashboard(root,context,navigate).catch(()=>{if(context.active())root.append(empty('Falha ao carregar os resultados.'))});else if(state.route==='dashboard')dashboard(root,id).catch(()=>{if(id===state.renderId)root.append(empty('Falha na atualização. Tente novamente.'))});else if(state.route==='conta')account(root);else if(state.route==='gestao')renderGestao(root,context,navigate).catch(()=>{if(context.active())root.append(empty('Falha ao carregar Gestão APP.'))});else if(state.route==='notificacoes')notifications(root,id);else future(root,state.route)}
-function showApp(){ $('loginScreen').hidden=true;$('appScreen').hidden=false;const initials=state.profile.nome_completo.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();$('accountButton').textContent=initials;$('notificationButton').hidden=!has('notificacoes.visualizar');navigate(location.hash.slice(1)||'dashboard')}
-function reset(msg=''){resetCaptacao();resetAgenda();resetRecepcao();resetNegociacao();state.renderId++;state.profile=null;state.roles=[];state.permissions.clear();state.currentUser=null;state.units=[];state.unit='all';$('content').replaceChildren();$('navigation').replaceChildren();$('appScreen').hidden=true;$('loginScreen').hidden=false;$('password').value='';message($('loginMessage'),msg);closeMenu();history.replaceState(null,'',location.pathname+location.search)}
+// Mobile mode is a UI preference; authorization is still enforced by the database.
+const narrowDevice=()=>matchMedia('(max-width:700px), (max-width:1024px) and (pointer:coarse)').matches;
+const mobileCanCapture=()=>has('captacao.cadastrar')&&has('captacao.visualizar');
+const mobileManager=()=>state.roles.some(r=>['administrador','gestor'].includes(r.nome))&&mobileCanCapture();
+function selectMobileMode(mode){
+ state.mobileMode=mode;state.mobileView='nova';
+ document.body.classList.toggle('one-mobile',mode!=='full');closeMenu();
+ if(mode==='full'){navigate('dashboard');return}
+ state.route='captacao';render();
+}
+function goMobile(view){if(state.mobileMode!=='capture')return;if(view==='locais'&&mobileManager()){selectMobileMode('full');navigate('captacao');return}state.mobileView=view;render();window.scrollTo(0,0)}
+function mobileShell(root,context){
+ $('breadcrumb').textContent='Captação';$('mobileBack').hidden=!mobileManager()||state.mobileMode==='choice';$('mobileLogout').hidden=false;
+ const nav=$('mobileNavigation');nav.replaceChildren();nav.hidden=state.mobileMode!=='capture';
+ if(state.mobileMode==='choice'){
+  const choice=append(el('section','mobile-mode-choice'),el('h1','','Como deseja acessar?'),el('p','muted','Olá, '+state.profile.nome_completo.split(' ')[0]+'.'));
+  const cap=button('','mobile-mode-button',()=>selectMobileMode('capture'));
+  append(cap,el('strong','','Captação'),el('span','','Modo simplificado para o trabalho em campo'));
+  const full=button('','mobile-mode-button secondary',()=>selectMobileMode('full'));
+  append(full,el('strong','','Sistema completo'),el('span','','Todas as funcionalidades autorizadas'));
+  choice.append(cap,full);root.append(choice);return;
+ }
+ const notice=el('div','message mobile-wa-notice');notice.hidden=true;notice.setAttribute('role','status');root.append(notice);
+ const defs=[['nova','Nova captação','user-plus'],['minhas','Minhas captações','users'],['whatsapp','WhatsApp','message'],['resultados','Meus resultados','chart']];
+ const shapes={
+  'user-plus':'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M19 8v6 M16 11h6',
+  users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M16 3.15a4 4 0 0 1 0 7.7',
+  message:'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 1 1 21 11.5z M8 8c1 5 4 7 8 8',
+  chart:'M3 3v18h18 M7 15v2 M12 10v7 M17 5v12'
+ };
+ for(const [key,label,icon] of defs){
+  if(key==='nova'&&!has('captacao.cadastrar'))continue;
+  if(key!=='nova'&&!has('captacao.visualizar'))continue;
+  const b=button('','mobile-nav-button'+(key===state.mobileView?' active':'')+(key==='whatsapp'?' mobile-nav-wa':''),()=>{if(key==='whatsapp')openMobileWhatsApp(context,{notice,button:b});else goMobile(key)});
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',shapes[icon]);svg.append(path);
+  b.append(svg,el('span','',label));if(key===state.mobileView)b.setAttribute('aria-current','page');nav.append(b);
+ }
+ renderCaptacaoMobile(root,context,state.mobileView,goMobile).catch(()=>{if(context.active())root.append(empty('Não foi possível carregar a captação.'))});
+}
+function render(){const id=++state.renderId;const root=$('content');root.replaceChildren();$('breadcrumb').textContent=headings[state.route];drawNav();const context={profile:state.profile,roles:state.roles,permissions:state.permissions,units:state.units,active:()=>id===state.renderId&&!!state.profile};if(state.mobileMode!=='full'){mobileShell(root,context);return} $('mobileNavigation').hidden=true;$('mobileBack').hidden=true;$('mobileLogout').hidden=true;if(state.route==='captacao')renderCaptacao(root,context).catch(()=>{if(context.active())root.append(empty('Falha ao carregar a captação.'))});else if(state.route==='agendamentos'||(state.route==='agenda'&&agendaAllowed(context)))renderAgenda(root,context,state.route==='agenda'?'calendario':'fila').catch(()=>{if(context.active())root.append(empty('Não foi possível carregar agendamentos.'))});else if(state.route==='avaliacoes')renderRecepcao(root,context,(route,visit,unidade)=>{if(visit)openNegociacao(visit,unidade);navigate(route)}).catch(()=>{if(context.active())root.append(empty('Falha ao carregar a recepção.'))});else if(state.route==='atendimento')renderNegociacao(root,context).catch(()=>{if(context.active())root.append(empty('Falha ao carregar o atendimento comercial.'))});else if(state.route==='dashboard'&&external(context))renderCaptadorDashboard(root,context,navigate).catch(()=>{if(context.active())root.append(empty('Falha ao carregar os resultados.'))});else if(state.route==='dashboard')dashboard(root,id).catch(()=>{if(id===state.renderId)root.append(empty('Falha na atualização. Tente novamente.'))});else if(state.route==='conta')account(root);else if(state.route==='gestao')renderGestao(root,context,navigate).catch(()=>{if(context.active())root.append(empty('Falha ao carregar Gestão APP.'))});else if(state.route==='notificacoes')notifications(root,id);else future(root,state.route)}
+function showApp(){ $('loginScreen').hidden=true;$('appScreen').hidden=false;const initials=state.profile.nome_completo.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();$('accountButton').textContent=initials;$('notificationButton').hidden=!has('notificacoes.visualizar');if(narrowDevice()&&mobileCanCapture()&&(external(state)||mobileManager()))selectMobileMode(external(state)?'capture':'choice');else{state.mobileMode='full';document.body.classList.remove('one-mobile');navigate(location.hash.slice(1)||'dashboard')}}
+function reset(msg=''){state.mobileMode='full';state.mobileView='nova';document.body.classList.remove('one-mobile');$('mobileNavigation').hidden=true;$('mobileNavigation').replaceChildren();resetCaptacao();resetAgenda();resetRecepcao();resetNegociacao();state.renderId++;state.profile=null;state.roles=[];state.permissions.clear();state.currentUser=null;state.units=[];state.unit='all';$('content').replaceChildren();$('navigation').replaceChildren();$('appScreen').hidden=true;$('loginScreen').hidden=false;$('password').value='';message($('loginMessage'),msg);closeMenu();history.replaceState(null,'',location.pathname+location.search)}
 function connectStatus(){const online=navigator.onLine;$('connection').textContent=online?'● Online':'● Offline';$('connection').classList.toggle('offline',!online);if(!online&&!state.profile)message($('loginMessage'),'Conecte-se à internet para entrar.')}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const submit=$('loginButton');submit.disabled=true;message($('loginMessage'),'');try{await api.login($('username').value,$('password').value,$('remember').checked);await profile();$('password').value='';showApp()}catch(e){await api.logout();reset(e instanceof TypeError?'Não foi possível conectar. Verifique a internet.':(e.message||'Não foi possível entrar.'))}finally{submit.disabled=false}});
 $('togglePassword').addEventListener('click',()=>{const pass=$('password');const show=pass.type==='password';pass.type=show?'text':'password';$('togglePassword').textContent=show?'Ocultar':'Mostrar';$('togglePassword').setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')});
 $('forgot').addEventListener('click',()=>message($('loginMessage'),'Solicite a redefinição da senha ao administrador da agência.'));
 $('logout').addEventListener('click',async()=>{reset();await api.logout()});
+$('mobileLogout').addEventListener('click',async()=>{reset();await api.logout()});
+$('mobileBack').addEventListener('click',()=>selectMobileMode('choice'));
+$('mobileModeToggle').addEventListener('click',()=>{if(narrowDevice()&&mobileManager())selectMobileMode('choice')});
 $('sideAccount').addEventListener('click',()=>navigate('conta'));$('accountButton').addEventListener('click',()=>navigate('conta'));$('notificationButton').addEventListener('click',()=>navigate('notificacoes'));$('scrim').addEventListener('click',closeMenu);
 $('menuToggle').addEventListener('click',()=>{if(matchMedia('(max-width:900px)').matches){const open=document.body.classList.toggle('menu-open');$('scrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open))}else document.body.classList.toggle('side-collapsed')});
 window.addEventListener('hashchange',()=>{if(state.profile)navigate(location.hash.slice(1))});window.addEventListener('online',connectStatus);window.addEventListener('offline',connectStatus);
 window.addEventListener('storage',event=>{if(event.key==='one.auth.v1'&&event.newValue===null&&state.profile){api.clearSession();reset('Sessão encerrada.')}})
 let checking=false;
-async function revalidate(){if(!state.profile||checking)return;checking=true;try{const fingerprint=()=>[[...state.permissions].sort().join(','),state.units.map(x=>x.id).sort().join(','),state.roles.map(x=>x.id).sort().join(','),state.profile.escopo_registros].join('|');const before=fingerprint();await profile();const after=fingerprint();if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')revalidate()});setInterval(revalidate,60000);
+async function revalidate(){if(!state.profile||checking)return;checking=true;try{const fingerprint=()=>[[...state.permissions].sort().join(','),state.units.map(x=>x.id).sort().join(','),state.roles.map(x=>x.id).sort().join(','),state.profile.escopo_registros].join('|');const before=fingerprint();await profile();const after=fingerprint();if(state.mobileMode!=='full'&&(!mobileCanCapture()||(!external(state)&&!mobileManager())))selectMobileMode('full');else if(!allowed(state.route))navigate('dashboard');else if(before!==after){state.unit='all';render()}else drawNav()}catch(e){if(navigator.onLine){await api.logout();reset('Sua sessão precisa ser validada novamente.')}}finally{checking=false}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){revalidate();if(state.mobileMode==='capture'&&state.mobileView==='resultados')render()}});setInterval(revalidate,60000);
 connectStatus();
 (async()=>{if(api.restoreSession()){try{await profile();showApp()}catch{await api.logout();reset('Entre novamente para continuar.')}}if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(()=>{})})();
 
