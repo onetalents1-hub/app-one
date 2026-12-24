@@ -127,3 +127,6 @@
 .mobile-attention-row{padding:11px 0;border-bottom:1px solid #efefef}.mobile-attention-row:last-child{border-bottom:0}.mobile-attention-row.priority strong{color:#a13737}
 .mobile-wa-notice{margin-bottom:12px}
 @media(max-width:360px){.mobile-nav-button span{font-size:9px}.one-mobile .content{padding-left:11px;padding-right:11px}.mobile-results-metrics strong{font-size:20px}}
+
+/* Gestão de cargos */
+.role-profile-info{display:grid;gap:6px;margin:10px 0}.role-profile-info p{margin:0}.role-profile-info .mg-actions{margin:4px 0}.role-danger{color:var(--danger)}.role-danger:disabled{opacity:.45;cursor:not-allowed}.mg-individual-group .mg-check{margin:0;white-space:normal;align-items:flex-start}.mg-individual-group .mg-check input{flex:none}
