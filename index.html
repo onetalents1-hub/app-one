@@ -11,8 +11,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=0.7.0">
-  <script type="module" src="app.js?v=0.7.0"></script>
+  <link rel="stylesheet" href="styles.css?v=0.7.1">
+  <script type="module" src="app.js?v=0.7.1"></script>
 </head>
 <body>
   <div id="loginScreen" class="login-layout">
@@ -49,18 +49,18 @@
         </form>
         <p class="access-note"><span aria-hidden="true">◈</span> Ambiente de acesso restrito</p>
       </div>
-      <footer>ONE Talents Agency <span>·</span> APP ONE v0.7.0</footer>
+      <footer>ONE Talents Agency <span>·</span> APP ONE v0.7.1</footer>
     </main>
   </div>
   <div id="appScreen" class="app-layout" hidden>
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-brand"><strong class="wordmark">ONE<span>.</span></strong><span class="brand-sub">TALENTS AGENCY</span></div>
       <nav id="navigation" aria-label="Menu principal"></nav>
-      <div class="side-bottom"><button id="sideAccount" class="nav-button">Minha conta</button><button id="logout" class="nav-button">Sair</button><small>APP ONE · v0.7.0</small></div>
+      <div class="side-bottom"><button id="sideAccount" class="nav-button">Minha conta</button><button id="logout" class="nav-button">Sair</button><small>APP ONE · v0.7.1</small></div>
     </aside>
     <button id="scrim" class="scrim" aria-label="Fechar menu" hidden></button>
     <main class="workspace">
-      <header class="topbar"><button id="menuToggle" class="icon-button" aria-label="Abrir menu" aria-expanded="false">☰</button><div class="breadcrumb">APP ONE <span>/</span> <span id="breadcrumb">Dashboard</span></div><div class="mobile-brand" aria-label="ONE Talents Agency"><strong>ONE<span>.</span></strong><small>TALENTS AGENCY</small></div><div class="top-actions"><button id="mobileModeToggle" class="secondary" type="button" hidden>Modo captação</button><button id="mobileBack" class="mobile-top-button" type="button" hidden>Trocar modo</button><button id="mobileLogout" class="mobile-top-button" type="button" hidden>Sair</button><span id="connection" class="connection">● Online</span><button id="notificationButton" class="icon-button" aria-label="Notificações" hidden>♧</button><button id="accountButton" class="avatar" aria-label="Minha conta">?</button></div></header>
+      <header class="topbar"><button id="menuToggle" class="icon-button" aria-label="Abrir menu" aria-expanded="false">☰</button><div class="breadcrumb">APP ONE <span>/</span> <span id="breadcrumb">Dashboard</span></div><div class="mobile-brand" aria-label="ONE Talents Agency"><strong>ONE<span>.</span></strong><small>TALENTS AGENCY</small></div><div id="unitToolbar" class="top-unit-toolbar" hidden></div><div class="top-actions"><button id="mobileModeToggle" class="secondary" type="button" hidden>Modo captação</button><button id="mobileBack" class="mobile-top-button" type="button" hidden>Trocar modo</button><button id="mobileLogout" class="mobile-top-button" type="button" hidden>Sair</button><span id="connection" class="connection">● Online</span><button id="notificationButton" class="icon-button" aria-label="Notificações" hidden>♧</button><button id="accountButton" class="avatar" aria-label="Minha conta">?</button></div></header>
       <div class="content" id="content" tabindex="-1"></div>
       <nav id="mobileNavigation" class="mobile-navigation" aria-label="Menu de captação" hidden></nav><footer class="app-footer">ONE Talents Agency · Sistema interno</footer>
     </main>

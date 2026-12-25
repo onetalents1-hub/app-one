@@ -52,12 +52,13 @@ globalThis.fetch=async(url,o)=>{
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../recepcao.js?v=0.4.2');const ff=await import('../ficha-form.js?v=0.4.2');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../recepcao.js?v=0.7.1');const ff=await import('../ficha-form.js?v=0.4.2');
 await api.login('qa','senha-teste');
 const ctx={profile:{id:user},permissions:new Set(['recepcao.visualizar','recepcao.editar','recepcao.cadastrar','atendimentos.visualizar','atendimentos.cadastrar','atendimentos.editar']),units:[{id:unit,nome:'Unidade Teste'}],active:()=>true};
 const search=fn=>descend(root).find(fn),button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t),label=t=>search(n=>n.tagName==='LABEL'&&n.textContent.startsWith(t))?.children[0],tick=()=>new Promise(r=>setTimeout(r,10));
 await mod.renderRecepcao(root,ctx,()=>{});
-assert.match(root.textContent,/Pessoa Teste/);
+assert.match(root.textContent,/Pessoa Teste/);assert(!button('Confirmar chegada / abrir ficha'));assert.match(root.textContent,/Aguardando confirmação/);
+row={...row,status:'confirmado'};await button('Atualizar').fire('click');await tick();
 await button('Confirmar chegada / abrir ficha').fire('click');await tick();assert.equal(actions.at(-1).p_acao,'chegada');
 assert.match(root.textContent,/Recepcionado/);
 await button('Gerar link para candidato').fire('click');await tick();assert.equal(actions.at(-1).p_acao,'link');
@@ -72,3 +73,4 @@ await descend(root).filter(n=>n.tagName==='FORM'&&n.className==='rec-form').at(-
 assert.equal(actions.at(-1).p_acao,'concluir');assert.equal(actions.at(-1).p_dados.produtor.altura,'170');assert.match(root.textContent,/Atendimento concluído/);
 assert.equal(ff.age('2008-12-24','2026-12-23'),17);assert.equal(ff.age('2008-12-23','2026-12-23'),18);
 console.log('PASS: DOM simulado — check-in, link, validação, encaminhamento, avaliação e conclusão.');
+

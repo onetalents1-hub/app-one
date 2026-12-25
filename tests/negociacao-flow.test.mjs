@@ -52,7 +52,7 @@ globalThis.fetch=async(url,o)=>{
  }
  return Response.json({});
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../negociacao.js?v=0.5.0');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../negociacao.js?v=0.7.1');
 await api.login('qa','senha-teste');
 const ctx={profile:{id:user},permissions:new Set(['negociacao.visualizar','negociacao.editar','configuracoes.visualizar','configuracoes.cadastrar','configuracoes.editar']),units:[{id:unit,nome:'Unidade Teste'}],active:()=>true};
 const find=fn=>descend(root).find(fn),btn=t=>find(n=>n.tagName==='BUTTON'&&n.textContent===t),label=t=>find(n=>n.tagName==='LABEL'&&n.textContent.startsWith(t))?.children[0],tick=()=>new Promise(r=>setTimeout(r,15));
@@ -69,3 +69,4 @@ await formWith('Registrar resultado').fire('submit');await tick();assert.equal(a
 assert.deepEqual(mod.proposalTotals([{quantidade:3,valor_unitario:0.1}],0.1),{subtotal:0.3,total:0.2});
 root.replaceChildren();await mod.renderCatalogo(root,ctx);await btn('+ Novo serviço').fire('click');label('Nome do serviço').value='Personalizado';label('Categoria').value='Teste';await formWith('Salvar serviço').fire('submit');await tick();assert.match(root.textContent,/Personalizado/);
 console.log('PASS: módulo 07 — fila, início, proposta de catálogo, fechamento e serviço novo.');
+

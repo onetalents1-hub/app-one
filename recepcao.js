@@ -20,7 +20,7 @@ export async function renderRecepcao(root,ctx,navigate){
   const generation=++seq;root.replaceChildren(add(el('header','page-heading'),add(el('div'),el('h1','','Recepção e avaliações'),el('p','muted','Chegadas, fichas e encaminhamentos do dia.'))));
   const un=field('Unidade',{options:ctx.units.map(u=>[u.id,u.nome]),value:unit}),dt=field('Data',{type:'date',value:day,required:true});
   un.node.addEventListener('change',()=>{unit=un.node.value;expanded=null;load()});dt.node.addEventListener('change',()=>{if(dt.node.value){day=dt.node.value;expanded=null;load()}});
-  const filters=add(el('div','filterbar'),un.wrap,dt.wrap,button('Atualizar','secondary',load));root.append(filters);
+  const unitControl=add(el('div','unit-control'),un.wrap,button('Atualizar','secondary',load));const filters=add(el('div','filterbar'),dt.wrap);if(!ctx.mountUnitToolbar?.(unitControl))filters.append(unitControl);root.append(filters);
   const note=message('Consultando a recepção…');root.append(note);
   let data;
   try{data=await api.rpc('recepcao_lista',{p_unidade:unit,p_dia:day})}catch(e){if(live()&&generation===seq){note.textContent=e.message||'Não foi possível consultar a recepção.'}return}
@@ -58,7 +58,8 @@ export async function renderRecepcao(root,ctx,navigate){
     card.append(add(el('div','cap-record-head'),add(el('div'),el('h3','',v.nome),el('p','muted',(v.horario?'Agendado '+time(v.horario):'Sem agendamento')+' · '+age(v.nascimento)+' anos'+(isMinor(v.nascimento)?' · Menor de idade':''))),el('span','status-pill',labelStatus(v.status))));
     card.append(el('p','cap-help','Chegada: '+fmt(v.chegada)+(v.profissional?' · Profissional: '+v.profissional:'')));
     if(!v.id){
-     if(edit&&['agendado','confirmado','compareceu'].includes(v.status)&&day<=localDay())card.append(button('Confirmar chegada / abrir ficha','primary',()=>run(card,'chegada',v.agendamento_id)));
+     if(edit&&['confirmado','compareceu'].includes(v.status)&&day<=localDay())card.append(button('Confirmar chegada / abrir ficha','primary',()=>run(card,'chegada',v.agendamento_id)));
+     if(v.status==='agendado')card.append(el('p','notice','Aguardando confirmação de presença em Agendamentos.'));
     }else{
      const b=button(expanded===id?'Fechar ficha':'Abrir ficha','secondary',()=>{expanded=expanded===id?null:id;showList()});card.append(b);
      if(expanded===id)detail(card,v);
@@ -127,3 +128,4 @@ export async function renderRecepcao(root,ctx,navigate){
  }
  await load();
 }
+

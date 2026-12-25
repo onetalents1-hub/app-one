@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.7.0 (Agendamentos — carteiras e recuperação).
+Sistema interno de gestão, versão 0.7.1 (Agendamentos — carteiras e recuperação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -101,3 +101,9 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 - Aguardando retorno e retornos programados têm escopo por responsável; a gestão autorizada da unidade vê todas e pode transferir a carteira. Recusas ficam visíveis para a equipe, porém apenas o supervisor designado/elegível pode assumir e resolver. Quem encaminhou não assume a própria recuperação.
 - Devolução exige orientação, data/hora futura e responsável; arquivamento mantém histórico. Reativação exclusiva da gestão respeita bloqueios, não constitui autorização para campanhas.
 - Banco: aplicar `db/05-central-carteiras.sql` antes de disponibilizar a interface. `db/05-teste-carteiras.sql` é teste transacional a executar entre BEGIN/ROLLBACK, não cria usuários ou contatos permanentes.
+
+### Ajustes v0.7.1
+- O seletor de unidade operacional e atualização ficam no cabeçalho do Dashboard, Agendamentos/Agenda, Recepção e Atendimento/Negociação; campos cadastrais permanecem no formulário.
+- Agendados: apenas visitas com status agendado (sem confirmação). Presenças confirmadas: visitas com status confirmado, com registro de chegada disponível na fila e nas permissões de recepção. Recepção não registra chegada de visita marcada antes da confirmação; chegadas avulsas e fichas de quem já compareceu permanecem.
+- Perfis com permissão de recuperação podem assumir/resolver os próprios casos, inclusive se inicialmente encaminhados ao superior. A designação e as permissões dos demais funcionários continuam valendo.
+- Banco: aplicar `db/05-confirmacoes-supervisao.sql` antes de publicar. Teste transacional em `db/05-teste-confirmacoes-supervisao.sql`.

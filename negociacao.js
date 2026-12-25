@@ -34,7 +34,7 @@ export async function renderNegociacao(root,ctx){
   u.node.addEventListener('change',()=>{unit=u.node.value;focus=null;load()});
   ini.node.addEventListener('change',()=>{if(ini.node.value){from=ini.node.value;load()}});
   end.node.addEventListener('change',()=>{if(end.node.value){to=end.node.value;load()}});
-  root.append(add(el('div','filterbar'),u.wrap,ini.wrap,end.wrap,button('Atualizar','secondary',()=>load())));
+  const unitControl=add(el('div','unit-control'),u.wrap,button('Atualizar','secondary',()=>load()));const filters=add(el('div','filterbar'),ini.wrap,end.wrap);if(!ctx.mountUnitToolbar?.(unitControl))filters.append(unitControl);root.append(filters);
   const wait=msg('Consultando atendimentos…');root.append(wait);
   let data,catalog;
   try{[data,catalog]=await Promise.all([rpc('lista',null,{inicio:from,fim:to}),api.rpc('negociacao_catalogo')])}catch(e){if(live()&&gen===seq)wait.textContent=e.message;return}
@@ -185,3 +185,4 @@ export async function renderCatalogo(root,ctx){
  }
  search.node.addEventListener('input',draw);draw();
 }
+

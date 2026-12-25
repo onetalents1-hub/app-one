@@ -41,7 +41,7 @@ globalThis.fetch=async(url,o)=>{
  if(path==='token')data={access_token:'qa',refresh_token:'test',expires_in:3600};
  else if(path==='agenda_motivos')data=reasons;
  else if(path==='consultar_equipe')data=[{id:user,nome_completo:'Administrador Teste'},{id:sup,nome_completo:'Supervisor Teste'}];
- else if(path==='captacoes')data=u.searchParams.get('id')==='eq.capture2'?[second]:u.searchParams.get('id')?[candidate]:[candidate,second].filter(x=>x.agenda_fila===u.searchParams.get('agenda_fila')?.slice(3));
+ else if(path==='captacoes')data=u.searchParams.get('id')==='eq.capture2'?[second]:u.searchParams.get('id')?[candidate]:[candidate,second].filter(x=>x.agenda_fila===u.searchParams.get('agenda_fila')?.slice(3)&&(!u.searchParams.has('agendamentos.status')||x.agendamentos.some(a=>a.status===u.searchParams.get('agendamentos.status').slice(3))));
  else if(path==='agenda_recuperacoes')data=rec?[{...rec,captacao:candidate}]:[];
  else if(path==='agenda_contato')data={disponivel:candidate.agenda_fila!=='recuperacao'||rec?.status==='em_analise',telefone:'5515999999990',menor:false,reativavel:true};
  else if(path==='agenda_horarios')data=[{hora:'10:00',inicio:'2027-01-04T13:00:00+00:00',capacidade:2,ocupados:0,bloqueado:false,passado:false}];
@@ -50,14 +50,15 @@ globalThis.fetch=async(url,o)=>{
   actions.push(body);if(body.p_acao==='primeiro_contato'){candidate={...candidate,status:'sem_retorno',agenda_fila:'aguardando',responsavel_contato_id:user}}
   if(body.p_acao==='contato'&&body.p_dados.resultado==='solicitou_retorno'){candidate={...candidate,status:'em_contato',agenda_fila:'retornos',proximo_contato:body.p_dados.proximo_contato}}
   if(body.p_acao==='agendar'){candidate={...candidate,status:'agendado',agenda_fila:'agendados',proximo_contato:null,agendamentos:[{id:'appt',status:'agendado',data_hora_agendamento:body.p_dados.horario,duracao_minutos:30,created_at:'2026-12-23T12:00:00Z'}]}}
-  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:user};candidate={...candidate,status:'sem_interesse',agenda_fila:'recuperacao',agendamentos:[],recuperacoes:[rec]}}
+  if(body.p_acao==='confirmar'){candidate={...candidate,agendamentos:candidate.agendamentos.map(a=>({...a,status:'confirmado'}))}}
+  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:user,supervisor_id:sup};candidate={...candidate,status:'sem_interesse',agenda_fila:'recuperacao',agendamentos:[],recuperacoes:[rec]}}
   if(body.p_acao==='resolver'&&body.p_dados.resultado==='encerrar'){rec={...rec,status:'encerrada',resolucao:body.p_dados.observacoes};candidate={...candidate,status:'encerrado',agenda_fila:'arquivadas',recuperacoes:[rec]}}
   if(body.p_acao==='assumir'){rec={...rec,status:'em_analise',supervisor_id:user};candidate={...candidate,recuperacoes:[rec]}}
   data={ok:true,mensagem:'Teste confirmado'};
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.7.0');await api.login('qa','senha-teste');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.7.1');await api.login('qa','senha-teste');
 const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
 const search=fn=>descend(root).find(fn);
 const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);
@@ -85,7 +86,9 @@ assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Test
 await stage('Retornos programados');await select();assert.match(root.textContent,/Próximo contato/);
 await button('Agendar visita').fire('click');fill('Horário','2027-01-04T13:00:00+00:00');await save();
 assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'));
-await stage('Agendados');await select();assert.match(root.textContent,/Visita:/);assert(button('Reagendar'));
+await stage('Agendados');await select();assert.match(root.textContent,/Visita:/);assert(button('Reagendar'));assert(button('Confirmar presença'));assert(!button('Registrar chegada'));
+await button('Confirmar presença').fire('click');await new Promise(r=>setTimeout(r,10));assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'));
+await stage('Presenças confirmadas');await select();assert(button('Registrar chegada'));assert(!button('Confirmar presença'));
 await button('Cancelou / desistiu').fire('click');fill('Motivo','reason');fill('Justificativa / observações','Objeção fictícia');await save();
 await stage('Recuperação de oportunidades');await select();assert.match(root.textContent,/Superior designado/);assert(button('Assumir contato'));assert(button('Devolver com orientação'));assert(button('Arquivar oportunidade'));assert(!search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp'));
 await button('Assumir contato').fire('click');await new Promise(r=>setTimeout(r,10));assert(actions.some(x=>x.p_acao==='assumir'));
@@ -96,4 +99,4 @@ await mod.renderAgenda(root,context);assert(search(n=>n.attributes['aria-label']
 await button('Calendário').fire('click');assert.match(root.textContent,/10:00/);
 fill('Visualização','mes');await label('Visualização').fire('change');assert(search(n=>n.className.includes('ag-month')));
 await button('Configurações').fire('click');assert.equal(label('Capacidade por horário').value,'2');
-console.log('PASS: DOM simulado — seis filas, primeiro contato, programação, agendamento, recuperação, arquivo, filtros no rodapé e calendário.');
+console.log('PASS: DOM simulado — sete filas, presenças confirmadas, autorrecuperação, primeiro contato, programação, agendamento, recuperação, arquivo, filtros no rodapé e calendário.');
