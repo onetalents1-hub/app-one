@@ -240,8 +240,6 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 .ag-kpi{border:1px solid var(--line);background:#f8f8f8;min-width:0;min-height:82px;border-radius:9px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;padding:12px 14px;text-align:left;color:#333}
 .ag-kpi span{font-size:12px;font-weight:650;line-height:1.25}
 .ag-kpi strong{font-size:28px;letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums}
-.ag-kpi:nth-child(2){background:#fff6e5;border-color:#f0e1c2;color:#80531e}
-.ag-kpi:last-child{background:#eaf4ed;border-color:#d2e6d7;color:#286145}
 .ag-kpi:hover,.ag-kpi-active{outline:2px solid #777;outline-offset:-2px}
 .ag-search-form{display:grid;gap:10px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
 .ag-search-row{display:flex;align-items:end;gap:9px}
@@ -339,10 +337,6 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 /* Filas definitivas — filtros depois da lista, área de trabalho prioritária. */
 .ag-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
 .ag-kpi{padding:11px;min-height:85px;justify-content:space-between}
-.ag-kpi:nth-child(2),.ag-kpi:last-child{background:#f8f8f8;border-color:var(--line);color:#333}
-.ag-kpi:nth-child(3){background:#fff6e5;border-color:#f0e1c2;color:#80531e}
-.ag-kpi:nth-child(4){background:#eaf4ed;border-color:#d2e6d7;color:#286145}
-.ag-kpi:nth-child(5){background:#fbeeed;border-color:#ead7d5;color:#923b34}
 .ag-kpi-active{outline:2px solid #222;outline-offset:-2px;box-shadow:0 2px 4px #0001}
 .ag-filter-bottom{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
 .ag-filter-bottom h3{font-size:14px;margin-bottom:10px}
@@ -365,9 +359,11 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 .topbar:has(.top-unit-toolbar:not([hidden])) .top-actions{margin-left:0}
 .unit-control{display:flex;align-items:end;gap:10px}
 .ag-kpis{grid-template-columns:repeat(8,minmax(0,1fr))}
-.ag-kpi:nth-child(5){background:#dff0e4;border-color:#b9ddc4;color:#245f38}
-.ag-kpi:nth-child(6){background:#d9eee0;border-color:#aed5b9;color:#245f38}
-.ag-kpi:nth-child(7){background:#fbeeed;border-color:#ead7d5;color:#923b34}
+/* Quatro fases visuais, com a mesma cor para cada par de filas. */
+.ag-kpi:nth-child(1),.ag-kpi:nth-child(2){background:#f8f8f8;border-color:var(--line);color:#333}
+.ag-kpi:nth-child(3),.ag-kpi:nth-child(4){background:#fff6e5;border-color:#f0e1c2;color:#80531e}
+.ag-kpi:nth-child(5),.ag-kpi:nth-child(6){background:#eaf4ed;border-color:#d2e6d7;color:#286145}
+.ag-kpi:nth-child(7),.ag-kpi:nth-child(8){background:#fbeeed;border-color:#ead7d5;color:#923b34}
 @media(max-width:1400px){.ag-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1050px){
  .topbar:has(.top-unit-toolbar:not([hidden])){flex-wrap:wrap;gap:8px}

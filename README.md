@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.7.2 (Agendamentos — carteiras e recuperação).
+Sistema interno de gestão, versão 0.7.3 (Agendamentos — carteiras e recuperação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -110,3 +110,6 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 
 ### Ajuste v0.7.2
 - Comparecimentos: fila de consulta após Presenças confirmadas, baseada no registro de chegada do agendamento, inclusive após a recepção/negociação. Exibe o horário efetivo de chegada e histórico, sem ações de contato ou alteração. Nenhuma migração adicional é necessária.
+
+### Ajuste v0.7.3
+- Cores da fila de atendimento em quatro pares: cinza para novas/aguardando, amarelo para retornos/agendados, verde para confirmadas/comparecimentos e vermelho para recuperação/arquivadas. Sem alteração de regras ou banco de dados.

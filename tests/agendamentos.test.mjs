@@ -36,3 +36,11 @@ assert.equal(queueParams({unit:'unidade',stage:'confirmadas'}).agenda_fila,'eq.a
 const attended=queueParams({unit:'unidade',stage:'comparecimentos',filter:'compareceu'});
 assert.equal(attended['agendamentos.status'],'eq.compareceu');assert(!('agenda_fila' in attended));assert(!('status' in attended));assert.match(attended.select,/agendamentos_captacao_id_fkey!inner/);assert.match(attended.select,/data_hora_comparecimento/);assert.equal(attended.unidade_id,'eq.unidade');
 console.log('PASS: histórico de comparecimentos independente da etapa posterior.');
+
+// Paleta por fase, preservando a ordem e os nomes das oito filas.
+const {readFileSync}=await import('node:fs');
+const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+const {STAGES}=await import('../agendamentos.js');
+assert.deepEqual(STAGES.map(x=>x[0]),['novas','aguardando','retornos','agendados','confirmadas','comparecimentos','recuperacao','arquivadas']);
+for(const [first,last,color] of [[1,2,'#f8f8f8'],[3,4,'#fff6e5'],[5,6,'#eaf4ed'],[7,8,'#fbeeed']])assert(css.includes('.ag-kpi:nth-child('+first+'),.ag-kpi:nth-child('+last+'){background:'+color));
+console.log('PASS: cores agrupadas em quatro pares.');
