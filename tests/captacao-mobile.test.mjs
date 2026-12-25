@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mobileWhatsAppMessage,mobileWhatsAppBatch,mobileStatusLabel,mobileResultsSummary} from '../captacao.js?v=0.6.2';
+import {mobileWhatsAppMessage,mobileWhatsAppBatch,mobileStatusLabel,mobileResultsSummary} from '../captacao.js?v=0.6.3';
 const row={captacao_id:'1',nome_completo:'Pessoa fictícia',idade:20,telefone:'15999999990',local_nome:'Local de teste',tipo:'primeira'};
 const m=mobileWhatsAppMessage('Captadora Teste',[row]);
 assert(m.startsWith('*Captadora Teste enviando 1 captação.*'));
@@ -22,3 +22,4 @@ assert.deepEqual(mobileResultsSummary(summary),{captadas:30,agendadas:10,compare
 assert.deepEqual(mobileResultsSummary({total:0,agendamentos:0,comparecimentos:0,fechamentos:0,contratos:0,contatos:0,situacoes:{}}),{captadas:0,agendadas:0,compareceram:0,fechamentos:0,contratos:0,naoContatadas:0,aguardando:0,responderam:0});
 assert.throws(()=>mobileResultsSummary({...summary,fechamentos:null}));
 console.log('PASS: resultados simplificados, dados reais, zeros e distinção entre fechamentos e contratos.');
+

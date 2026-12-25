@@ -52,3 +52,4 @@ assert.equal(whatsappListUrl(''),null);
 assert.equal(whatsappListUrl('x'.repeat(6000)),null);
 assert.equal(formatCaptureList([]),'');
 console.log('PASS: lista diária WhatsApp, formatação, reabordagem, codificação e limite de URL.');
+

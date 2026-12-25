@@ -15,6 +15,7 @@ const can=(c,...codes)=>codes.some(x=>c.permissions.has(x));
 export const internal=c=>c.roles.some(r=>INTERNAL.has(r.nome));
 export const external=c=>c.roles.some(r=>r.nome==='captador')&&!internal(c);
 const admin=c=>c.roles.some(r=>r.nome==='administrador');
+const manager=c=>c.roles.some(r=>['administrador','gestor'].includes(r.nome));
 const e=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n};
 const add=(n,...children)=>{n.append(...children);return n};
 const btn=(text,cls,fn)=>{const b=e('button',cls,text);b.type='button';b.addEventListener('click',fn);return b};
@@ -85,39 +86,43 @@ export function resetCaptacao(){remember={user:null,id:''};subview='';owner=null
 function current(c,node){return c.active()&&node.isConnected}
 const labelStatus=s=>STATUS[s]||s||'—';
 const typeName=t=>t==='reabordagem'?'Reabordagem':'Primeira captação';
-function summaryCards(s){
- const grid=e('div','cap-metrics');
- for(const [label,n] of [['Primeiras captações',s.primeiras],['Reabordagens',s.reabordagens],['Agendados',s.agendados],['Compareceram',s.compareceram],['Contratados',s.contratados],['Conversão',Number(s.conversao_contratos||0).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%']])
- grid.append(add(e('div','cap-metric'),e('span','muted',label),e('strong','',n??'—')));
- return grid;
-}
 function title(root,text,description){root.append(add(e('header','page-heading'),add(e('div'),e('h1','',text),e('p','muted',description))))}
 function showError(node,text='Não foi possível concluir a operação. Verifique a internet e suas permissões.'){statusAt(node,text)}
-const captureTabs=c=>[...(can(c,'captacao.cadastrar')?[['nova','+ Nova captação']]:[]),...(can(c,'captacao.visualizar')?[['minhas','Minhas captações'],...(internal(c)?[['equipe','Carteira da equipe']]:[]),['correcoes','Solicitações']]:[]),...(admin(c)?[['locais','Locais']]:[])];
+const captureTabs=c=>[
+ ...(manager(c)&&can(c,'captacao.visualizar')?[['visao','Visão geral']]:[]),
+ ...(can(c,'captacao.cadastrar')?[['nova','+ Nova captação']]:[]),
+ ...(can(c,'captacao.visualizar')?[['minhas','Minhas captações'],...(external(c)?[['resultados','Meus resultados']]:[]),...(internal(c)?[['equipe','Carteira da equipe'],['correcoes','Solicitações']]:[])]:[]),
+ ...(admin(c)?[['locais','Locais']]:[])
+];
 function tabs(root,c,view,go){
  const bar=e('div','cap-tabs');bar.setAttribute('aria-label','Navegação da captação');
  const defs=captureTabs(c);
  for(const [key,label] of defs){const b=btn(label,'cap-tab'+(key===view?' active':''),()=>go(key));if(key===view)b.setAttribute('aria-current','page');bar.append(b)}root.append(bar);return defs.map(x=>x[0]);
 }
-export async function renderCaptacao(root,c,initial){
+export async function renderCaptacao(root,c,initial,initialFilters={}){
  setOwner(c.profile.id)
  const valid=captureTabs(c).map(x=>x[0]);
- let view=initial||subview||(can(c,'captacao.cadastrar')?'nova':'minhas');if(!valid.includes(view))view=valid[0];subview=view;
- function go(v){if(!c.active())return;renderCaptacao(root,c,v).catch(()=>{if(c.active())root.append(msg('Não foi possível carregar a captação.'))})}
+ let view=initial||subview||(manager(c)&&can(c,'captacao.visualizar')?'visao':can(c,'captacao.cadastrar')?'nova':'minhas');if(!valid.includes(view))view=valid[0];subview=view;
+ function go(v,filters={}){if(!c.active())return;renderCaptacao(root,c,v,filters).catch(()=>{if(c.active())root.append(msg('Não foi possível carregar a captação.'))})}
  root.replaceChildren();title(root,'Captação','Registre novos talentos e acompanhe a evolução das abordagens.');
- tabs(root,c,view,go);const body=e('div','cap-body');root.append(body);
+ tabs(root,c,view,go);const body=e('div','cap-body cap-desktop'+(view==='nova'?' cap-new-desktop':''));root.append(body);
  try{
- if(view==='nova')await newCapture(body,c,go);
+ if(view==='nova')await newCapture(body,c,go,true);
+ if(view==='visao')await desktopOverview(body,c,go,initialFilters);
  if(view==='minhas')await myCaptures(body,c);
+ if(view==='resultados')await desktopMyResults(body,c);
  if(view==='locais')await manageLocations(body,c);
- if(view==='equipe')await teamCaptures(body,c);
+ if(view==='equipe')await teamCaptures(body,c,initialFilters);
  if(view==='correcoes')await corrections(body,c);
  }catch{if(current(c,body))body.replaceChildren(msg('Não foi possível carregar esta tela. Confira a conexão e tente novamente.'),btn('Tentar novamente','secondary',()=>go(view)))}
 }
-async function newCapture(root,c,go){
+async function newCapture(root,c,go,desktop=false){
  const p=panel('Novo talento');root.append(p);const loading=e('p','empty','Carregando locais de captação…');p.append(loading);
  const locs=await locations();if(!current(c,root))return;loading.remove();
  if(!locs.length){p.append(msg('Nenhum local ativo disponível. Solicite o cadastro de um local à administração.'));if(admin(c))p.append(btn('Cadastrar local','primary',()=>go('locais')));return}
+ const recent=desktop&&can(c,'captacao.visualizar')?panel('Minhas captações de hoje'):null;
+ if(recent){recent.className+=' cap-recent';root.append(recent);refreshRecent();}
+ async function refreshRecent(){if(!recent)return;const body=e('div','cap-recent-list');recent.replaceChildren(e('h2','cap-panel-title','Minhas captações de hoje'),body);try{const day=today();const [rows,total]=await Promise.all([api.rpc('minhas_captacoes',{p_inicio:day,p_fim:day,p_local:null,p_status:null,p_busca:null,p_tipo:null,p_limite:5,p_offset:0}),api.rpc('resumo_minhas_captacoes',{p_inicio:day,p_fim:day,p_local:null})]);if(!current(c,body))return;body.append(add(e('div','cap-recent-total'),e('strong','',Number(total.primeiras||0)+Number(total.reabordagens||0)),e('span','muted',' registros hoje')));for(const row of rows)body.append(add(e('div','cap-recent-row'),e('strong','',row.nome_completo),e('small','muted',typeName(row.tipo)+' · '+formatDate(row.data_captacao))));if(!rows.length)body.append(e('p','empty','Nenhuma captação hoje.'));body.append(btn('Ver minhas captações','secondary',()=>go('minhas')))}catch{if(current(c,body))body.append(e('p','muted','Não foi possível consultar as últimas captações.'))}}
  const form=e('form','cap-form');const grid=e('div','cap-fields');let remembered=remember.user===c.profile.id&&locs.some(l=>l.id===remember.id)?remember.id:'';
  const local=field('Local da captação',{name:'local',required:true,options:[['','Selecione o local'],...optionsFrom(locs)],value:remembered,wide:true});
  const nome=field('Nome completo',{name:'nome',required:true,max:200,wide:true,placeholder:'Nome da pessoa abordada'});
@@ -132,7 +137,7 @@ async function newCapture(root,c,go){
  rg.append(respNote,respNome.wrap,respVinculo.wrap,respTel.wrap);responsavel.append(rg);
  const interesse=field('Interesse inicial',{name:'interesse',options:INTERESSES,value:'indefinido',wide:true});
  const obs=field('Observações',{name:'observacoes',type:'textarea',max:2000,wide:true,placeholder:'Somente informações necessárias para a captação'});
- grid.append(local.wrap,nome.wrap,nascimento.wrap,idade.wrap,tel.wrap,responsavel,interesse.wrap,obs.wrap);
+ if(desktop){const advanced=e('details','cap-observations cap-wide');advanced.append(e('summary','','Observações (opcional)'),obs.wrap);grid.append(local.wrap,nome.wrap,nascimento.wrap,idade.wrap,tel.wrap,responsavel,interesse.wrap,advanced)}else grid.append(local.wrap,nome.wrap,nascimento.wrap,idade.wrap,tel.wrap,responsavel,interesse.wrap,obs.wrap);
  const message=e('div','message');message.hidden=true;message.setAttribute('role','status');const alert=e('div','cap-alert');alert.hidden=true;alert.setAttribute('role','alert');
  const submit=e('button','primary cap-submit','Salvar captação');submit.type='submit';
  const footer=add(e('div','cap-form-footer'),e('small','muted','Captadora: '+c.profile.nome_completo+' · Data e horário automáticos'),submit);
@@ -159,7 +164,7 @@ async function newCapture(root,c,go){
   if(!current(c,root))return;message.hidden=true;
   switch(reply?.resultado){
    case 'cadastrado':case 'reabordagem_registrada':
-    rememberLocal(c.profile.id,data.local_captacao_id);form.reset();local.input.value=remember.id;syncAge();statusAt(message,reply.resultado==='cadastrado'?'Captação salva com sucesso.':'Reabordagem registrada. O histórico anterior foi preservado.',true);message.scrollIntoView({block:'nearest'});break;
+    rememberLocal(c.profile.id,data.local_captacao_id);form.reset();local.input.value=remember.id;syncAge();statusAt(message,reply.resultado==='cadastrado'?'Captação salva com sucesso.':'Reabordagem registrada. O histórico anterior foi preservado.',true);message.scrollIntoView({block:'nearest'});if(desktop){nome.input.focus();refreshRecent()}break;
    case 'duplicidade_exata':
     if(reply.reabordagem_disponivel)prompt('Esta pessoa já está cadastrada. Não será criado outro cadastro. Você pode registrar uma nova abordagem.', 'Registrar reabordagem',()=>save(data,'reabordar'));
     else statusAt(message,'Pessoa já cadastrada. Solicite a conferência da equipe interna.');break;
@@ -171,16 +176,28 @@ async function newCapture(root,c,go){
  }
  form.addEventListener('submit',event=>{event.preventDefault();if(busy||!form.reportValidity())return;try{save(collect())}catch(err){showError(message,err.message)}});
 }
-function captureFilters(locs,{team=false}={}){
- const f=e('form','cap-filters');const start=field('Período',{options:[['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês'],['anterior','Mês anterior'],['personalizado','Personalizado']],value:'mes'});
- const from=field('De',{type:'date',value:periodRange('mes').p_inicio});const to=field('Até',{type:'date',value:today()});
- const search=field('Buscar nome',{max:200,placeholder:'Nome do talento'});const local=field('Local',{options:[['','Todos os locais'],...optionsFrom(locs)],value:''});
- const status=field('Status',{options:[['','Todos os status'],...Object.entries(STATUS)],value:''});
- const tipo=field('Tipo',{options:[['','Todas'],['primeira','Primeira captação'],['reabordagem','Reabordagem']],value:''});
- const submit=e('button','primary','Buscar');submit.type='submit';from.wrap.hidden=to.wrap.hidden=true;
- start.input.addEventListener('change',()=>{const custom=start.input.value==='personalizado';from.wrap.hidden=to.wrap.hidden=!custom;if(!custom){const r=periodRange(start.input.value);from.input.value=r.p_inicio;to.input.value=r.p_fim}});
- f.append(start.wrap,from.wrap,to.wrap,search.wrap,local.wrap,status.wrap,tipo.wrap,submit);
- return {form:f,values:()=>{const range=start.input.value==='personalizado'?{p_inicio:val(from),p_fim:val(to)}:periodRange(start.input.value);if(!range.p_inicio||!range.p_fim||range.p_inicio>range.p_fim)throw Error('Selecione um período válido.');return {...range,p_local:val(local)||null,p_status:val(status)||null,p_busca:val(search)||null,p_tipo:val(tipo)||null}}};
+const periodOptions=[['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês'],['anterior','Mês anterior'],['personalizado','Personalizado']];
+function captureFilters(locs,{team=false,equipe=[],initial={},overview=false}={}){
+ const f=e('form','cap-desk-filters');const period=initial.period||(overview?'semana':team?'mes':'hoje');
+ const start=field('Período',{name:'periodo',options:periodOptions,value:period});
+ const range=periodRange(period==='personalizado'?'mes':period);
+ const from=field('De',{type:'date',value:initial.p_inicio||range.p_inicio});const to=field('Até',{type:'date',value:initial.p_fim||range.p_fim});
+ const search=field(team?'Nome ou telefone':'Buscar nome',{name:'busca',max:200,placeholder:team?'Nome ou DDD + número':'Nome do talento',value:initial.p_busca||''});
+ const local=field('Local',{name:'local_filtro',options:[['','Todos os locais'],...optionsFrom(locs)],value:initial.p_local||''});
+ const captador=field('Captadora',{name:'captadora',options:[['','Toda a equipe'],...equipe.map(u=>[u.id,u.nome_completo])],value:initial.p_captador||''});
+ const status=field(team?'Situação':'Status do cadastro',{name:'situacao',options:[['','Todas'],...Object.entries(team?MOBILE_SITUACOES:STATUS)],value:initial.p_status||''});
+ const tipo=field('Tipo',{name:'tipo',options:[['','Todas'],['primeira','Primeira captação'],['reabordagem','Reabordagem']],value:initial.p_tipo||''});
+ const submit=e('button','primary','Buscar');submit.type='submit';
+ const dates=add(e('div','cap-desk-date-range'),from.wrap,to.wrap);dates.hidden=period!=='personalizado';
+ const basics=e('div','cap-desk-filter-row');basics.append(start.wrap,local.wrap);if(team)basics.append(captador.wrap);if(!overview)basics.append(search.wrap);basics.append(submit);f.append(basics,dates);
+ let metric=initial.p_metrica||null;const handlers=[];const apply=()=>handlers.forEach(fn=>fn());
+ if(!overview){const extra=e('details','cap-desk-advanced');extra.open=!!(initial.p_status||initial.p_tipo);extra.append(e('summary','','Mais filtros'),add(e('div','cap-desk-extra-row'),status.wrap,tipo.wrap));f.append(extra);}
+ const metricBar=e('div','cap-desk-drill');if(metric){metricBar.append(e('span','','Indicador: '+(DESK_METRICS[metric]||metric)),btn('Limpar indicador','secondary',()=>{metric=null;metricBar.hidden=true;apply()}));f.append(metricBar);}
+ const values=()=>{const r=val(start)==='personalizado'?{p_inicio:val(from),p_fim:val(to)}:periodRange(val(start));if(!r.p_inicio||!r.p_fim||r.p_inicio>r.p_fim)throw Error('Selecione um período válido.');return {...r,p_local:val(local)||null,p_status:val(status)||null,p_busca:val(search)||null,p_tipo:val(tipo)||null,...(team?{p_captador:val(captador)||null,p_metrica:metric}: {})}};
+ start.input.addEventListener('change',()=>{const custom=val(start)==='personalizado';dates.hidden=!custom;if(!custom){const r=periodRange(val(start));from.input.value=r.p_inicio;to.input.value=r.p_fim;apply()}});
+ for(const field of [local,captador,status,tipo])field.input.addEventListener('change',apply);
+ f.addEventListener('submit',ev=>{ev.preventDefault();apply()});
+ return {form:f,values,onChange:fn=>handlers.push(fn),selection:()=>({period:val(start),...values()})};
 }
 function captureCard(row){
  const card=e('article','cap-record');const name=add(e('div'),e('h3','',row.nome_completo),e('p','muted',row.idade===null||row.idade===undefined?'Idade não informada':row.idade+' anos'));
@@ -214,77 +231,53 @@ export function whatsappListUrl(text){
  // Avoid truncating messages or relying on very long URLs across browsers and apps.
  return url.length<=6000?url:null;
 }
-function whatsappExport(root,c){
- const outer=e('div','cap-export');
- const area=e('section','cap-export-preview');area.hidden=true;
- let seq=0;
- const toggle=btn('Enviar lista pelo WhatsApp','cap-wa-button',()=>{
-  if(!area.hidden){++seq;area.hidden=true;area.replaceChildren();toggle.setAttribute('aria-expanded','false');return;}
-  area.hidden=false;toggle.setAttribute('aria-expanded','true');
-  const date=field('Data da lista',{type:'date',name:'data_lista_whatsapp',required:true,value:today(),wide:false});
-  date.input.max=today();
-  const result=e('div','cap-export-result');result.setAttribute('aria-live','polite');
-  const refresh=btn('Gerar lista','secondary',load);
-  const dateRow=add(e('div','cap-export-date'),date.wrap,refresh);
-  area.replaceChildren(e('h3','','Lista diária de captação'),dateRow,result);
-  async function load(){
-   const request=++seq;const day=val(date);result.replaceChildren();
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today()){result.append(msg('Selecione uma data válida.'));return;}
-   refresh.disabled=true;result.append(e('p','cap-help','Montando lista…'));
-   try{
-    const data=await api.rpc('lista_whatsapp_captacoes',{p_dia:day});
-    if(!current(c,root)||request!==seq||area.hidden)return;
-    if(!Array.isArray(data?.registros))throw Error('Lista inválida');
-    const rows=data.registros;const omitted=Number(data.omitidos)||0;
-    result.replaceChildren();
-    if(omitted)result.append(e('p','cap-help',omitted+' registro(s) indisponível(is) para compartilhamento.'));
-    if(!rows.length){result.append(e('p','empty','Nenhuma captação disponível nesta data.'));return;}
-    const message=formatCaptureList(rows);
-    result.append(e('strong','',rows.length+' registro(s) na lista'),e('p','cap-help','Confira os dados e selecione somente o grupo interno autorizado no WhatsApp.'));
-    const preview=field('Mensagem pronta',{type:'textarea',name:'lista_whatsapp',readOnly:true,value:message,wide:true});
-    preview.input.rows=10;preview.input.spellcheck=false;result.append(preview.wrap);
-    const feedback=e('div','message');feedback.hidden=true;feedback.setAttribute('role','status');
-    const copy=btn('Copiar lista','secondary',async()=>{
-     try{if(!navigator.clipboard?.writeText)throw Error('Sem clipboard');await navigator.clipboard.writeText(message);statusAt(feedback,'Lista copiada. Cole no grupo do WhatsApp.',true)}
-     catch{preview.input.focus();preview.input.select?.();statusAt(feedback,'Selecione e copie o texto com Ctrl+C (ou mantenha pressionado no celular).');}
-    });
-    const actions=e('div','cap-export-actions');const url=whatsappListUrl(message);
-    if(url){const link=e('a','cap-wa-button','Abrir WhatsApp');link.href=url;link.target='_blank';link.rel='noopener noreferrer';actions.append(link,copy);}
-    else{
-     if(typeof navigator.share==='function')actions.append(btn('Compartilhar lista','cap-wa-button',async()=>{try{await navigator.share({text:message})}catch(err){if(err?.name!=='AbortError')statusAt(feedback,'Não foi possível compartilhar. Copie a lista e cole no grupo.')}}));
-     actions.append(copy);const link=e('a','secondary cap-wa-link','Abrir WhatsApp Web');link.href='https://web.whatsapp.com/';link.target='_blank';link.rel='noopener noreferrer';actions.append(link);
-     result.append(e('p','cap-help','Lista extensa: compartilhe pelo celular ou copie o texto completo e cole no grupo.'));
-    }
-    result.append(actions,feedback);
-   }catch{if(current(c,root)&&request===seq&&!area.hidden)result.replaceChildren(msg('Não foi possível preparar a lista. Tente gerar novamente.'))}
-   finally{if(request===seq)refresh.disabled=false;}
-  }
-  date.input.addEventListener('change',load);
-  return load();
- });
- toggle.setAttribute('aria-expanded','false');
- outer.append(toggle,area);return outer;
+function deskTable(headers){const wrap=e('div','cap-desk-table-wrap');const table=e('table','cap-desk-table');const head=e('thead'),tr=e('tr');for(const text of headers){const th=e('th','',text);th.setAttribute('scope','col');tr.append(th)}head.append(tr);const body=e('tbody');table.append(head,body);wrap.append(table);return {wrap,body}}
+function cell(value,cls=''){const td=e('td',cls);if(typeof value==='string'||typeof value==='number')td.textContent=String(value);else if(value)td.append(value);return td}
+const stagePill=(s,fallback)=>e('span','cap-stage '+(['fechamento_comercial','contrato_registrado','contatado'].includes(s)?'cap-stage-ok':s==='nao_abordado'?'cap-stage-attention':s==='aguardando_resposta'?'cap-stage-wait':''),s?mobileStatusLabel(s):labelStatus(fallback));
+const detailLabel=s=>String(s||'—').replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
+function recordHistory(card,c,id){
+ const body=e('div','cap-history');body.hidden=true;let loaded=false,busy=false;
+ const toggle=btn('Ver histórico','secondary',async()=>{body.hidden=!body.hidden;toggle.textContent=body.hidden?'Ver histórico':'Ocultar histórico';if(body.hidden||loaded||busy)return;busy=true;body.replaceChildren(e('p','muted','Consultando histórico…'));try{const data=await api.rpc('desktop_historico_captacao',{p_captacao:id});if(!current(c,body))return;body.replaceChildren();if(!Array.isArray(data?.eventos))throw Error('Histórico indisponível');if(!data.eventos.length)body.append(e('p','empty','Nenhum evento encontrado.'));for(const row of data.eventos)body.append(add(e('div','cap-history-row'),e('small','muted',formatDate(row.data)),add(e('div'),e('strong','',detailLabel(row.tipo)+' · '+detailLabel(row.situacao)),...(row.motivo?[e('p','cap-help','Motivo: '+row.motivo)]:[]))));loaded=true}catch{if(current(c,body))body.replaceChildren(msg('Não foi possível consultar o histórico. Feche e tente novamente.'))}finally{busy=false}});
+ card.append(toggle,body);
 }
-
+function deskRecord(table,values,card){
+ const row=e('tr','cap-desk-record');const detail=e('tr','cap-desk-detail-row');detail.hidden=true;const td=cell(card);td.setAttribute('colspan',String(values.length+1));detail.append(td);
+ const toggle=btn('Ver detalhes','secondary cap-desk-detail-button',()=>{detail.hidden=!detail.hidden;toggle.textContent=detail.hidden?'Ver detalhes':'Fechar detalhes';toggle.setAttribute('aria-expanded',String(!detail.hidden))});toggle.setAttribute('aria-expanded','false');
+ for(const value of values)row.append(cell(value));row.append(cell(toggle));table.body.append(row,detail);
+}
+function desktopWhatsApp(root,c){
+ const line=e('div','cap-desk-wa');const day=field('Data da lista',{type:'date',name:'data_lista_whatsapp',value:today()});day.input.max=today();
+ const notice=e('div','message');notice.hidden=true;notice.setAttribute('role','status');const send=btn('Enviar lista pelo WhatsApp','cap-wa-button',()=>openMobileWhatsApp(c,{day:val(day),notice,button:send}));
+ line.append(day.wrap,send);root.append(line,notice);
+}
 async function myCaptures(root,c){
  const p=panel('Minhas captações');root.append(p);const locs=await locations(true);if(!current(c,root))return;
- const filter=captureFilters(locs);const summary=e('div');const list=e('div','cap-records');p.append(whatsappExport(root,c),filter.form,summary,list);
- let seq=0,page=0;let filters;
+ const filter=captureFilters(locs);const summary=e('div','cap-desk-list-summary');const list=e('div','cap-desk-list');p.append(filter.form);
+ desktopWhatsApp(p,c);p.append(summary,list);let seq=0;
+ if(external(c)){const area=e('div');area.hidden=true;p.append(btn('Minhas solicitações','secondary',async()=>{area.hidden=!area.hidden;if(!area.hidden){area.replaceChildren();await corrections(area,c)}}),area)}
  async function load(n=0){
-  const request=++seq;try{filters=filter.values()}catch(err){list.replaceChildren(msg(err.message));return}page=n;
+  const request=++seq;let f;try{f=filter.values()}catch(err){list.replaceChildren(msg(err.message));return}
   list.replaceChildren(e('p','empty','Consultando…'));summary.replaceChildren();
   try{
-   const [s,rows]=await Promise.all([api.rpc('resumo_minhas_captacoes',{p_inicio:filters.p_inicio,p_fim:filters.p_fim,p_local:filters.p_local}),api.rpc('minhas_captacoes',{...filters,p_limite:51,p_offset:n*50})]);
+   const [total,rows]=await Promise.all([api.rpc('resumo_minhas_captacoes',{p_inicio:f.p_inicio,p_fim:f.p_fim,p_local:f.p_local}),api.rpc('minhas_captacoes',{...f,p_limite:51,p_offset:n*50})]);
+   const shown=rows.slice(0,50);let situations=[];if(shown.length)try{situations=await api.rpc('mobile_situacoes',{p_ids:shown.map(x=>x.captacao_id)})}catch{}
    if(!current(c,root)||request!==seq)return;
-   summary.replaceChildren(summaryCards(s),e('p','cap-help','Indicadores do período e local selecionados, considerando a evolução posterior das primeiras captações.'));
-   list.replaceChildren();for(const row of rows.slice(0,50)){
-    const card=captureCard(row);card.append(btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.captacao_id)));list.append(card);
+   const map=new Map((Array.isArray(situations)?situations:[]).map(x=>[x.captacao_id,x]));
+   summary.append(e('strong','',Number(total.primeiras||0)+Number(total.reabordagens||0)+' captações no período'),e('span','muted',' · '+shown.length+' nesta página'));
+   list.replaceChildren();const table=deskTable(['Nome','Idade','Telefone / WhatsApp','Local','Data','Situação','Ações']);
+   for(const row of shown){
+    const info=map.get(row.captacao_id),card=captureCard(row);
+    if(info){card.append(e('p','cap-help','Situação atual: '+mobileStatusLabel(info.situacao)),e('p','cap-help',info.whatsapp_solicitado?'WhatsApp: encaminhamento solicitado':'WhatsApp: ainda não solicitado'));}
+    const notice=e('div','message');notice.hidden=true;
+    const share=btn(info?.whatsapp_solicitado?'Reenviar WhatsApp':'Enviar WhatsApp','cap-wa-button',()=>openMobileWhatsApp(c,{row,notice,button:share}));
+    card.append(add(e('div','actions'),btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.captacao_id)),share),notice);recordHistory(card,c,row.captacao_id);
+    deskRecord(table,[add(e('div','cap-desk-name'),e('strong','',row.nome_completo),e('small','muted',typeName(row.tipo))),row.idade??'—',phoneLink(row.telefone),row.local_nome||'—',formatDate(row.data_captacao),stagePill(info?.situacao,row.status)],card);
    }
-   if(!rows.length)list.append(e('p','empty','Nenhuma captação encontrada.'));
-   paginator(list,page,rows.length>50,load);
+   if(shown.length)list.append(table.wrap);else list.append(e('p','empty','Nenhuma captação encontrada.'));
+   if(rows.length>50||n>0)paginator(list,n,rows.length>50,load);
   }catch{if(current(c,root)&&request===seq)list.replaceChildren(msg('Não foi possível consultar suas captações.'),btn('Tentar novamente','secondary',()=>load(n)))}
  }
- filter.form.addEventListener('submit',ev=>{ev.preventDefault();load(0)});await load();
+ filter.onChange(()=>load());await load();
 }
 function requestCorrection(card,c,id){
  if(card.querySelector('form'))return;const form=e('form','cap-inline-form');const reason=field('Qual dado precisa de correção?',{type:'textarea',required:true,max:2000,wide:true});reason.input.minLength=3;
@@ -344,53 +337,78 @@ export function contactAvailable(person){
  }
  return person?.ativo===true&&['tratamento_dados','comunicacoes'].every(k=>!latest[k]||latest[k].status==='concedido');
 }
-async function teamCaptures(root,c){
+const DESK_METRICS={total:'Pessoas captadas',agendamentos:'Agendadas',comparecimentos:'Compareceram',fechamentos:'Fechamentos',contratos:'Contratos registrados',nao_contatadas:'Ainda não contatadas',aguardando:'Aguardando resposta',responderam:'Já responderam'};
+function deskMetrics(data,go=null){
+ const grid=e('div','cap-desk-metrics');
+ for(const key of ['total','agendamentos','comparecimentos','fechamentos']){
+  const m=go?btn('','cap-desk-metric',()=>go(key)):e('div','cap-desk-metric');
+  m.className+=' '+(key==='total'?'cap-desk-metric-primary':key==='fechamentos'?'cap-desk-metric-success':'');
+  m.append(e('span','',DESK_METRICS[key]),e('strong','',Number(data[key]??0).toLocaleString('pt-BR')));
+  if(key==='fechamentos')m.append(e('small','','Contratos registrados: '+Number(data.contratos??0)));
+  grid.append(m);
+ }
+ const contact=e('section','cap-desk-contacts');contact.append(e('h2','','Acompanhamento dos contatos'));
+ for(const key of ['nao_contatadas','aguardando','responderam']){const r=go?btn('','cap-desk-contact-row',()=>go(key)):e('div','cap-desk-contact-row');r.className+=' '+key;r.append(e('span','',DESK_METRICS[key]),e('strong','',Number(data[key]??0)));contact.append(r)}
+ return add(e('div','cap-desk-summary'),grid,contact);
+}
+async function desktopMyResults(root,c){
+ const p=panel('Meus resultados');root.append(p);const filter=mobilePeriod('semana'),body=e('div','cap-desk-results');p.append(filter.form,body);let seq=0;
+ async function load(){const n=++seq;body.replaceChildren(e('p','empty','Consultando seus resultados…'));try{const r=filter.range();const s=await api.rpc('mobile_resultados',r);if(!current(c,body)||n!==seq)return;const m=mobileResultsSummary(s);body.replaceChildren(deskMetrics({total:m.captadas,agendamentos:m.agendadas,comparecimentos:m.compareceram,fechamentos:m.fechamentos,contratos:m.contratos,nao_contatadas:m.naoContatadas,aguardando:m.aguardando,responderam:m.responderam}));}catch{if(current(c,body)&&n===seq)body.replaceChildren(msg('Não foi possível consultar seus resultados.'),btn('Tentar novamente','secondary',load))}}
+ filter.onChange(load);await load();
+}
+function groupTable(title,rows,go,key){const p=panel(title);if(!rows.length){p.append(e('p','empty','Nenhum registro no período.'));return p}
+ const t=deskTable([key==='captador_id'?'Captadora':'Local','Captadas','Reabordagens','Agendadas','Compareceram','Fechamentos']);for(const r of rows){const tr=e('tr');const name=btn(r.nome,'cap-desk-link',()=>go(r[key]));tr.append(cell(name),...['total','reabordagens','agendamentos','comparecimentos','fechamentos'].map(k=>cell(Number(r[k]??0),'cap-desk-num')));t.body.append(tr)}p.append(t.wrap);return p;}
+async function desktopOverview(root,c,go,initial={}){
+ if(!manager(c))return;
+ const p=panel('Visão geral');root.append(p);const [locs,staff]=await Promise.all([locations(true),api.rpc('consultar_equipe').catch(()=>[])]);if(!current(c,root))return;
+ const filter=captureFilters(locs,{team:true,equipe:staff,initial,overview:true}),body=e('div');p.append(filter.form,body);let seq=0;
+ const drill=changes=>go('equipe',{...filter.selection(),...changes});
+ async function load(){let request=++seq;body.replaceChildren(e('p','empty','Consultando resultados…'));try{const f=filter.values();const data=await api.rpc('desktop_captacao',{...f,p_limite:1,p_offset:0});if(!current(c,body)||request!==seq)return;if(!data?.resumo||!Array.isArray(data.equipe)||!Array.isArray(data.locais))throw Error('Dados indisponíveis');body.replaceChildren(deskMetrics(data.resumo,key=>drill({p_metrica:key})),e('p','cap-help','Resultados das primeiras captações do período e local selecionados, incluindo sua evolução posterior. Reabordagens são contabilizadas separadamente.'));const groups=e('div','cap-desk-groups');groups.append(groupTable('Desempenho da equipe',data.equipe,id=>drill({p_captador:id}),'captador_id'),groupTable('Resultados por local',data.locais,id=>drill({p_local:id}),'local_captacao_id'));body.append(groups);}catch{if(current(c,body)&&seq===request)body.replaceChildren(msg('Não foi possível consultar a visão geral.'),btn('Tentar novamente','secondary',load))}}
+ filter.onChange(load);await load();
+}
+async function teamCaptures(root,c,initial={}){
  if(!internal(c))return;const p=panel('Carteira da equipe');root.append(p);
  const [locs,equipe]=await Promise.all([locations(true),api.rpc('consultar_equipe').catch(()=>[])]);
  if(!current(c,root))return;
- const map=new Map(equipe.map(u=>[u.id,u.nome_completo]));const filter=captureFilters(locs,{team:true});const list=e('div','cap-records');const feedback=e('div','message');feedback.hidden=true;feedback.setAttribute('role','status');p.append(filter.form,feedback,list);
+ // Include an authorized drill-down ID even if the employee is no longer active.
+ if(initial.p_captador&&!equipe.some(u=>u.id===initial.p_captador))equipe.push({id:initial.p_captador,nome_completo:'Colaborador selecionado'});
+ const filter=captureFilters(locs,{team:true,equipe,initial}),list=e('div','cap-desk-list'),feedback=e('div','message');feedback.hidden=true;feedback.setAttribute('role','status');p.append(filter.form,feedback,list);
  let seq=0;
  async function load(page=0){
   let f;try{f=filter.values()}catch(err){list.replaceChildren(msg(err.message));return}
   const request=++seq;list.replaceChildren(e('p','empty','Consultando carteira…'));
-  const before=new Date(f.p_fim+'T00:00:00Z');before.setUTCDate(before.getUTCDate()+1);
-  const params={
-   select:'id,pessoa_id,captador_id,captacao_original_id,data_captacao,status,interesse_inicial,observacoes,pessoa:pessoas!captacoes_pessoa_id_fkey!inner(id,nome_completo,data_nascimento,telefone,ativo,consentimentos!consentimentos_pessoa_id_fkey(id,tipo_consentimento,status,data_consentimento,data_revogacao)),local:locais_captacao!captacoes_local_captacao_id_unidade_id_fkey(nome_local,identificacao_unidade,cidade)',
-   and:'(data_captacao.gte.'+f.p_inicio+'T00:00:00-03:00,data_captacao.lt.'+before.toISOString().slice(0,10)+'T00:00:00-03:00)',
-   order:'data_captacao.desc,id.desc',limit:'51',offset:String(page*50),
-   ...(f.p_local?{local_captacao_id:'eq.'+f.p_local}:{}),
-   ...(f.p_status?{status:'eq.'+f.p_status}:{}),
-   ...(f.p_tipo?{captacao_original_id:f.p_tipo==='primeira'?'is.null':'not.is.null'}:{})
-  };
-  if(f.p_busca){const q=f.p_busca.replace(/[%*(),\"\\]/g,' ').trim();if(q)params['pessoa.nome_completo']='ilike.*'+q+'*'}
   try{
-   const rows=await api.rows('captacoes',params);
-   const originals=[...new Set(rows.slice(0,50).map(row=>row.captacao_original_id).filter(Boolean))];
-   const originalStatuses=originals.length?new Map((await api.rows('captacoes',{select:'id,status',id:'in.('+originals.join(',')+')'})).map(r=>[r.id,r.status])):new Map();
-   if(!current(c,root)||seq!==request)return;list.replaceChildren();
-   for(const row of rows.slice(0,50)){
-    const person=row.pessoa; if(!person)continue;
-    const a=age(person.data_nascimento),available=contactAvailable(person);const card=captureCard({nome_completo:person.nome_completo,idade:a,status:row.status,telefone:available?person.telefone:null,contato_responsavel:a!==null&&a<18,tipo:row.captacao_original_id?'reabordagem':'primeira',local_nome:row.local?localName(row.local):'',data_captacao:row.data_captacao});
-    card.append(e('p','cap-help','Captadora: '+(map.get(row.captador_id)||'Colaborador vinculado')+' · Interesse: '+(INTERESSES.find(t=>t[0]===row.interesse_inicial)?.[1]||'Não informado')));
+   const data=await api.rpc('desktop_captacao',{...f,p_limite:51,p_offset:page*50});
+   if(!data||!Array.isArray(data.registros)||!Array.isArray(data.equipe))throw Error('Dados indisponíveis');
+   const shown=data.registros.slice(0,50);const ids=shown.map(x=>x.id);
+   const rows=ids.length?await api.rows('captacoes',{select:'id,pessoa_id,captador_id,captacao_original_id,data_captacao,status,interesse_inicial,observacoes,pessoa:pessoas!captacoes_pessoa_id_fkey!inner(id,nome_completo,data_nascimento,telefone,ativo,consentimentos!consentimentos_pessoa_id_fkey(id,tipo_consentimento,status,data_consentimento,data_revogacao)),local:locais_captacao!captacoes_local_captacao_id_unidade_id_fkey(nome_local,identificacao_unidade,cidade)',id:'in.('+ids.join(',')+')',limit:'50'}):[];
+   if(!current(c,root)||seq!==request)return;
+   const map=new Map([...equipe.map(u=>[u.id,u.nome_completo]),...data.equipe.map(u=>[u.captador_id,u.nome])]);
+   const byId=new Map(rows.map(x=>[x.id,x]));list.replaceChildren(e('p','cap-desk-list-summary',data.quantidade+' registros encontrados'));
+   const table=deskTable(['Nome','Telefone / WhatsApp','Captadora','Local','Data','Situação','Ações']);let visible=0;
+   for(const info of shown){
+    const row=byId.get(info.id),person=row?.pessoa;if(!person)continue;visible++;
+    const a=age(person.data_nascimento),available=contactAvailable(person),captador=map.get(row.captador_id)||'Colaborador vinculado',local=row.local?localName(row.local):'—';
+    const card=captureCard({nome_completo:person.nome_completo,idade:a,status:row.status,telefone:available?person.telefone:null,contato_responsavel:a!==null&&a<18,tipo:row.captacao_original_id?'reabordagem':'primeira',local_nome:local,data_captacao:row.data_captacao});
+    card.append(e('p','cap-help','Situação atual: '+mobileStatusLabel(info.situacao)),e('p','cap-help','Captadora: '+captador+' · Interesse: '+(INTERESSES.find(t=>t[0]===row.interesse_inicial)?.[1]||'Não informado')));
     if(row.observacoes)card.append(e('p','cap-note',row.observacoes));
-    if(row.captacao_original_id&&originalStatuses.has(row.captacao_original_id))card.append(e('p','cap-help','Cadastro original: '+labelStatus(originalStatuses.get(row.captacao_original_id))));
     if(!available)card.append(e('p','cap-help','Contato indisponível: cadastro inativo ou restrição registrada. Consulte a administração.'));
+    const actions=e('div','actions');if(can(c,'agendamentos.visualizar')){const link=e('a','secondary cap-wa-link','Abrir agendamentos');link.href='#agendamentos';actions.append(link)}
     if(can(c,'captacao.editar')){
-     const actions=e('div','actions');if(can(c,'agendamentos.visualizar')){const a=e('a','secondary cap-wa-link','Abrir agendamentos');a.href='#agendamentos';actions.append(a);}
      if(a!==null&&a>=18)actions.append(btn('Corrigir cadastro','secondary',()=>editPerson(card,c,person,()=>load(page))));
      else actions.append(btn('Solicitar correção','secondary',()=>requestCorrection(card,c,row.id)));
-     if(admin(c))actions.append(btn('Excluir','cap-delete-button',()=>deleteCapture(card,c,row,async text=>{
-      if(!current(c,root))return;statusAt(feedback,text,true);await load(0);
-     })));
-     card.append(actions);
+     if(admin(c))actions.append(btn('Excluir','cap-delete-button',()=>deleteCapture(card,c,row,async text=>{if(!current(c,root))return;statusAt(feedback,text,true);await load(0)})));
     }
-    list.append(card);
+    card.append(actions);recordHistory(card,c,row.id);
+    const stage=add(e('div','cap-desk-stage-cell'),stagePill(info.situacao,row.status));if(info.situacao==='nao_abordado'){const days=Math.max(0,Math.floor((Date.now()-new Date(row.data_captacao).getTime())/86400000));stage.append(e('small','muted',days===0?'Captado hoje':days+' dia(s) de espera'))}
+    deskRecord(table,[add(e('div','cap-desk-name'),e('strong','',person.nome_completo),e('small','muted',(a==null?'':a+' anos · ')+typeName(row.captacao_original_id?'reabordagem':'primeira'))),phoneLink(available?person.telefone:null),captador,local,formatDate(row.data_captacao),stage],card);
    }
-   if(!rows.length)list.append(e('p','empty','Nenhuma captação encontrada.'));
-   paginator(list,page,rows.length>50,load);
+   if(visible)list.append(table.wrap);else list.append(e('p','empty','Nenhuma captação encontrada.'));
+   if(shown.length!==visible)list.append(e('p','cap-help','Alguns registros não estão mais disponíveis para consulta.'));
+   if(data.registros.length>50||page>0)paginator(list,page,data.registros.length>50,load);
   }catch{if(current(c,root)&&request===seq)list.replaceChildren(msg('Não foi possível consultar a carteira.'),btn('Tentar novamente','secondary',()=>load(page)))}
  }
- filter.form.addEventListener('submit',ev=>{ev.preventDefault();load()});await load();
+ filter.onChange(()=>load());await load();
 }
 
 const DELETE_COUNTS=[
@@ -475,21 +493,26 @@ function editPerson(card,c,p,after){
 }
 async function corrections(root,c){
  const p=panel(internal(c)?'Solicitações de correção':'Minhas solicitações');root.append(p);
- const list=e('div','cap-records');p.append(list);let seq=0;
+ const state=field('Situação',{name:'solicitacoes_status',options:[['','Todas'],['pendente','Pendentes'],['resolvida','Resolvidas'],['recusada','Recusadas']],value:internal(c)?'pendente':''});const counts=e('div','cap-desk-correction-counts');const list=e('div','cap-records');p.append(counts,state.wrap,list);let seq=0;
  async function load(page=0){
   const request=++seq;list.replaceChildren(e('p','empty','Consultando solicitações…'));
   try{
-   const rows=await api.rows('captacoes_solicitacoes_correcao',{select:'id,captacao_id,solicitado_por_id,descricao,status,resposta,created_at,resolvido_em',order:'created_at.desc,id.desc',limit:'51',offset:String(page*50)});
-   if(!current(c,root)||seq!==request)return;list.replaceChildren();
+   const [rows,totals]=await Promise.all([api.rows('captacoes_solicitacoes_correcao',{select:'id,captacao_id,solicitado_por_id,descricao,status,resposta,created_at,resolvido_em',...(val(state)?{status:'eq.'+val(state)}:{}),order:'created_at.desc,id.desc',limit:'51',offset:String(page*50)}),Promise.all(['pendente','resolvida','recusada'].map(x=>api.count('captacoes_solicitacoes_correcao',{status:'eq.'+x}).catch(()=>null)))]);
+   const ids=[...new Set(rows.slice(0,50).map(x=>x.captacao_id).filter(Boolean))];
+   const [linked,staff]=internal(c)?await Promise.all([ids.length?api.rows('captacoes',{select:'id,status,pessoa:pessoas!captacoes_pessoa_id_fkey(id,nome_completo,data_nascimento,telefone)',id:'in.('+ids.join(',')+')',limit:'50'}).catch(()=>[]):[],api.rpc('consultar_equipe').catch(()=>[])]):[[],[]];
+   const recordMap=new Map(linked.map(x=>[x.id,x]));const names=new Map(staff.map(x=>[x.id,x.nome_completo]));
+   if(!current(c,root)||seq!==request)return;list.replaceChildren();counts.replaceChildren();for(const [i,key] of ['pendente','resolvida','recusada'].entries()){const b=btn('', 'cap-desk-correction-count',()=>{state.input.value=key;load()});b.append(e('span','', ['Pendentes','Resolvidas','Recusadas'][i]),e('strong','',totals[i]??'—'));counts.append(b)}
    for(const row of rows.slice(0,50)){
-    const card=e('article','cap-record');card.append(add(e('div','cap-record-head'),e('h3','','Correção cadastral'),e('span','status-pill'+(row.status==='resolvida'?' active-pill':''),({pendente:'Pendente',resolvida:'Resolvida',recusada:'Recusada'})[row.status]||row.status)),e('p','cap-help',formatDate(row.created_at)),e('p','cap-note',row.descricao));
+    const record=recordMap.get(row.captacao_id);const card=e('article','cap-record');card.append(add(e('div','cap-record-head'),e('h3','',record?.pessoa?.nome_completo||'Correção cadastral'),e('span','status-pill'+(row.status==='resolvida'?' active-pill':''),({pendente:'Pendente',resolvida:'Resolvida',recusada:'Recusada'})[row.status]||row.status)),e('p','cap-help',formatDate(row.created_at)),e('p','cap-note',row.descricao));
     if(row.resposta)card.append(e('p','cap-note','Retorno: '+row.resposta));
     if(internal(c)){
+     card.append(e('p','cap-help','Solicitado por: '+(names.get(row.solicitado_por_id)||'Colaborador vinculado')));
      const link=btn('Ver cadastro','secondary',async()=>{try{
       const data=await api.rows('captacoes',{select:'id,pessoa:pessoas!captacoes_pessoa_id_fkey(nome_completo,data_nascimento),status',id:'eq.'+row.captacao_id,limit:'1'});
       if(current(c,card)&&!card.querySelector('.cap-linked'))card.append(e('p','cap-linked',data[0]?.pessoa?.nome_completo?data[0].pessoa.nome_completo+' · '+labelStatus(data[0].status):'Cadastro não disponível.'));
      }catch{if(current(c,card))card.append(msg('Cadastro indisponível.'))}});
      card.append(link);
+     if(row.status==='pendente'&&can(c,'captacao.editar')&&record?.pessoa&&age(record.pessoa.data_nascimento)>=18)card.append(btn('Corrigir cadastro','secondary',()=>editPerson(card,c,record.pessoa,()=>load(page))));
      if(row.status==='pendente'&&can(c,'captacao.editar'))card.append(btn('Responder solicitação','secondary',()=>{
       const status=field('Resultado',{options:[['resolvida','Resolvida'],['recusada','Recusada']],value:'resolvida',required:true});
       const resposta=field('Resposta',{type:'textarea',required:true,max:2000,wide:true});
@@ -502,20 +525,13 @@ async function corrections(root,c){
    paginator(list,page,rows.length>50,load)
   }catch{if(current(c,root)&&request===seq)list.replaceChildren(msg('Não foi possível consultar as solicitações.'),btn('Tentar novamente','secondary',()=>load(page)))}
  }
- await load();
+ state.input.addEventListener('change',()=>load());await load();
 }
 export async function renderCaptadorDashboard(root,c,navigate){
- setOwner(c.profile.id)
- title(root,'Visão geral','Bem-vindo, '+c.profile.nome_completo.split(' ')[0]+'.');
+ setOwner(c.profile.id);title(root,'Visão geral','Bem-vindo, '+c.profile.nome_completo.split(' ')[0]+'.');
  const buttons=e('div','cap-shortcuts');if(can(c,'captacao.cadastrar'))buttons.append(btn('+ Nova captação','primary',()=>{subview='nova';navigate('captacao')}));
- if(can(c,'captacao.visualizar'))buttons.append(btn('Minhas captações','secondary',()=>{subview='minhas';navigate('captacao')}));root.append(buttons);
- if(!can(c,'captacao.visualizar'))return;
- const p=panel('Meus resultados');root.append(p);
- const period=field('Período',{options:[['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês'],['anterior','Mês anterior']],value:'mes'});const body=e('div');p.append(period.wrap,body);
- let seq=0;async function load(){const id=++seq;body.replaceChildren(e('p','empty','Consultando…'));try{const data=await api.rpc('resumo_minhas_captacoes',{...periodRange(val(period)),p_local:null});if(current(c,root)&&id===seq)body.replaceChildren(summaryCards(data))}catch{if(current(c,root)&&id===seq)body.replaceChildren(msg('Não foi possível consultar os indicadores.'))}}
- period.input.addEventListener('change',load);await load();
+ if(can(c,'captacao.visualizar')){buttons.append(btn('Minhas captações','secondary',()=>{subview='minhas';navigate('captacao')}));root.append(buttons);await desktopMyResults(root,c)}else root.append(buttons);
 }
-
 
 // Module 04.1 — focused mobile workflow, using the same authenticated capture RPCs.
 const MOBILE_SITUACOES={
@@ -538,17 +554,18 @@ export function mobileWhatsAppBatch(name,rows){
  return {selected,url};
 }
 export function mobileStatusLabel(status){return MOBILE_SITUACOES[status]||'Situação indisponível'}
-export async function openMobileWhatsApp(c,{row=null,notice,button}={}){
+export async function openMobileWhatsApp(c,{row=null,day=null,notice,button}={}){
  if(button?.disabled)return;
  if(button)button.disabled=true;
  const tell=(t,ok=false)=>{if(c.active()&&notice?.isConnected)statusAt(notice,t,ok)};
  tell('Preparando mensagem…');
  try{
-  const day=row?today(new Date(row.data_captacao)):today();
-  const data=await api.rpc('mobile_whatsapp_lista',{p_dia:day,p_captacao:row?.captacao_id||null});
+  const selectedDay=row?today(new Date(row.data_captacao)):(day||today());
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDay)||selectedDay>today()){tell('Selecione uma data válida.');return}
+  const data=await api.rpc('mobile_whatsapp_lista',{p_dia:selectedDay,p_captacao:row?.captacao_id||null});
   if(!c.active())return;
   if(!Array.isArray(data?.registros))throw Error('Lista indisponível.');
-  if(!data.registros.length){tell(row?'Este cadastro não está disponível para compartilhamento.':'Nenhuma captação de hoje pendente de encaminhamento.');return}
+  if(!data.registros.length){tell(row?'Este cadastro não está disponível para compartilhamento.':(day?'Nenhuma captação da data selecionada pendente de encaminhamento.':'Nenhuma captação de hoje pendente de encaminhamento.'));return}
   const {selected,url}=mobileWhatsAppBatch(c.profile.nome_completo,data.registros);
   if(!url){tell('Esta mensagem é extensa demais para abrir pelo link do WhatsApp. Solicite auxílio ao gestor.');return}
   const result=await api.rpc('mobile_whatsapp_registrar',{p_ids:selected.map(r=>r.captacao_id)});
@@ -666,3 +683,4 @@ async function mobileResults(root,c){
  }
  filter.onChange(load);await load();
 }
+

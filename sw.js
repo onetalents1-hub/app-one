@@ -1,4 +1,4 @@
-const VERSION='0.6.2';
+const VERSION='0.6.3';
 const CACHE='one-shell-'+VERSION;
 const versioned=path=>path+'?v='+VERSION;
 const ASSETS=['./','index.html',...['styles.css','app.js','captacao.js'].map(versioned),'gestao.js?v=0.6.1',...['recepcao.js','negociacao.js'].map(p=>p+'?v=0.5.0'),...['auth.js','agendamentos.js','config.js','captacao.js'].map(p=>p+'?v=0.4.1'),'ficha-form.js?v=0.4.2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
@@ -24,5 +24,6 @@ self.addEventListener('fetch',event=>{
   }catch{return (await caches.open(CACHE)).match(key).then(r=>r||Response.error());}
  })());
 });
+
 
 

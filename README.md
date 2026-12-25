@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.6.2 (Etapa 04.1 — Meus Resultados simplificado).
+Sistema interno de gestão, versão 0.6.3 (Etapa 04 — Captação no computador).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -87,3 +87,9 @@ O WhatsApp é temporário: o atalho prepara captações do dia ainda sem solicit
 
 ### 04.1 — Meus Resultados simplificado (v0.6.2)
 A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechamentos e a situação dos contatos (ainda não contatadas, aguardando resposta, já responderam). Contratos formalizados são distintos dos fechamentos comerciais. Sem bonificações ou regras financeiras. O banco, a carteira individual, o WhatsApp e os demais módulos permanecem inalterados.
+
+
+## 04 — Captação desktop (v0.6.3)
+- Captador: Nova captação, Minhas captações e Meus resultados, mesmos indicadores do celular; consulta de histórico somente dos registros autorizados e WhatsApp temporário direto, sem prévia.
+- Gestão: Visão geral com filtros, desempenho por captador e local, indicadores com abertura da carteira filtrada; carteira tabular, busca nome/telefone, situação, tipo, tempo de espera e ações protegidas. Reabordagens não duplicam os indicadores. Solicitações com filtro e contadores.
+- Cadastro de locais e operação mobile preservados. A migração read-only `db/04.2-captacao-desktop.sql` respeita a permissão de captação e escopo de unidades; histórico expõe somente eventos operacionais e motivos padronizados (não notas internas). Testes transacionais: `db/04.2-teste-desktop.sql`.
