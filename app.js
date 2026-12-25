@@ -2,7 +2,7 @@ import {CONFIG} from './config.js?v=0.4.1';
 import * as api from './auth.js?v=0.4.1';
 import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao,renderCaptacaoMobile,openMobileWhatsApp} from './captacao.js?v=0.6.3';
 import {renderGestao} from './gestao.js?v=0.6.4';
-import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.6.6';
+import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.7.0';
 import {renderRecepcao,resetRecepcao} from './recepcao.js?v=0.5.0';
 import {renderNegociacao,resetNegociacao,openNegociacao} from './negociacao.js?v=0.5.0';
 const $=(id)=>document.getElementById(id);

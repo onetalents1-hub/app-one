@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.6.6 (Central de Agendamentos).
+Sistema interno de gestão, versão 0.7.0 (Agendamentos — carteiras e recuperação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -94,3 +94,10 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 - Gestão: Visão geral com filtros, desempenho por captador e local, indicadores com abertura da carteira filtrada; carteira tabular, busca nome/telefone, situação, tipo, tempo de espera e ações protegidas. Reabordagens não duplicam os indicadores. Solicitações com filtro e contadores.
 - Cadastro de locais e operação mobile preservados. A migração read-only `db/04.2-captacao-desktop.sql` respeita a permissão de captação e escopo de unidades; histórico expõe somente eventos operacionais e motivos padronizados (não notas internas). Testes transacionais: `db/04.2-teste-desktop.sql`.
 
+
+### Fluxo de trabalho v0.7.0
+- Seis filas exclusivas, com Novas captações como padrão: novas, aguardando retorno, retornos programados, agendados, recuperação, arquivadas. Filtros abaixo da lista.
+- A seleção de nova captação cria uma reserva de 10 minutos; o primeiro contato é registrado com um clique no canal e atribui a oportunidade ao funcionário. WhatsApp manual e conta corporativa compartilhada, sem acesso automático às mensagens.
+- Aguardando retorno e retornos programados têm escopo por responsável; a gestão autorizada da unidade vê todas e pode transferir a carteira. Recusas ficam visíveis para a equipe, porém apenas o supervisor designado/elegível pode assumir e resolver. Quem encaminhou não assume a própria recuperação.
+- Devolução exige orientação, data/hora futura e responsável; arquivamento mantém histórico. Reativação exclusiva da gestão respeita bloqueios, não constitui autorização para campanhas.
+- Banco: aplicar `db/05-central-carteiras.sql` antes de disponibilizar a interface. `db/05-teste-carteiras.sql` é teste transacional a executar entre BEGIN/ROLLBACK, não cria usuários ou contatos permanentes.

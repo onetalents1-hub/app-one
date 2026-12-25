@@ -33,7 +33,7 @@ function descend(n){return n._children.flatMap(x=>x instanceof N?[x,...descend(x
 const root=new N('main');globalThis.document={createElement:t=>new N(t)};
 const user='qa',unit='unit',cap='capture',sup='second';
 const reasons=[{id:'reason',codigo:'custos',nome:'Receio de custos',destino:'recuperacao',ativo:true},{id:'stop',codigo:'nao_contatar',nome:'Solicitou não receber novos contatos',destino:'bloqueio',ativo:true}];
-let candidate={id:cap,unidade_id:unit,captador_id:user,status:'nova_captacao',data_captacao:'2026-12-23T12:00:00Z',pessoa:{id:'p',nome_completo:'Pessoa Teste',data_nascimento:'2000-01-01',telefone:'15999999990'},local:{nome_local:'Local Teste'},agendamentos:[],recuperacoes:[]};
+let candidate={id:cap,unidade_id:unit,captador_id:user,status:'nova_captacao',agenda_fila:'novas',data_captacao:'2026-12-23T12:00:00Z',pessoa:{id:'p',nome_completo:'Pessoa Teste',data_nascimento:'2000-01-01',telefone:'15999999990'},local:{nome_local:'Local Teste'},agendamentos:[],recuperacoes:[]};
 let rec=null,actions=[],requests=[];const second={...candidate,id:'capture2',pessoa:{id:'p2',nome_completo:'Segunda Pessoa',data_nascimento:null},status:'nova_captacao'};
 globalThis.fetch=async(url,o)=>{
  const u=new URL(url),path=u.pathname.split('/').at(-1);requests.push([path,u.searchParams]);const body=o.body?JSON.parse(o.body):null;let data=[];
@@ -41,53 +41,59 @@ globalThis.fetch=async(url,o)=>{
  if(path==='token')data={access_token:'qa',refresh_token:'test',expires_in:3600};
  else if(path==='agenda_motivos')data=reasons;
  else if(path==='consultar_equipe')data=[{id:user,nome_completo:'Administrador Teste'},{id:sup,nome_completo:'Supervisor Teste'}];
- else if(path==='captacoes')data=u.searchParams.get('id')==='eq.capture2'?[second]:u.searchParams.get('id')?[candidate]:[candidate,second];
+ else if(path==='captacoes')data=u.searchParams.get('id')==='eq.capture2'?[second]:u.searchParams.get('id')?[candidate]:[candidate,second].filter(x=>x.agenda_fila===u.searchParams.get('agenda_fila')?.slice(3));
  else if(path==='agenda_recuperacoes')data=rec?[{...rec,captacao:candidate}]:[];
- else if(path==='agenda_contato')data={disponivel:true,telefone:'5515999999990',menor:false};
+ else if(path==='agenda_contato')data={disponivel:candidate.agenda_fila!=='recuperacao'||rec?.status==='em_analise',telefone:'5515999999990',menor:false,reativavel:true};
  else if(path==='agenda_horarios')data=[{hora:'10:00',inicio:'2027-01-04T13:00:00+00:00',capacidade:2,ocupados:0,bloqueado:false,passado:false}];
  else if(path==='agenda_configuracoes')data=[{unidade_id:unit,dias:[1,2,3,4,5],inicio:'09:00:00',fim:'18:00:00',duracao:30,capacidade:2}];
  else if(path==='agenda_acao'){
-  actions.push(body);if(body.p_acao==='agendar'){candidate={...candidate,status:'agendado',agendamentos:[{id:'appt',status:'agendado',data_hora_agendamento:body.p_dados.horario,duracao_minutos:30,created_at:'2026-12-23T12:00:00Z'}]}}
-  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:user};candidate={...candidate,status:'sem_interesse',agendamentos:[],recuperacoes:[rec]}}
+  actions.push(body);if(body.p_acao==='primeiro_contato'){candidate={...candidate,status:'sem_retorno',agenda_fila:'aguardando',responsavel_contato_id:user}}
+  if(body.p_acao==='contato'&&body.p_dados.resultado==='solicitou_retorno'){candidate={...candidate,status:'em_contato',agenda_fila:'retornos',proximo_contato:body.p_dados.proximo_contato}}
+  if(body.p_acao==='agendar'){candidate={...candidate,status:'agendado',agenda_fila:'agendados',proximo_contato:null,agendamentos:[{id:'appt',status:'agendado',data_hora_agendamento:body.p_dados.horario,duracao_minutos:30,created_at:'2026-12-23T12:00:00Z'}]}}
+  if(body.p_acao==='cancelar'){rec={id:'rec',status:'pendente',motivo_id:'reason',justificativa:body.p_dados.observacoes,encaminhado_por_id:sup,supervisor_id:user};candidate={...candidate,status:'sem_interesse',agenda_fila:'recuperacao',agendamentos:[],recuperacoes:[rec]}}
+  if(body.p_acao==='resolver'&&body.p_dados.resultado==='encerrar'){rec={...rec,status:'encerrada',resolucao:body.p_dados.observacoes};candidate={...candidate,status:'encerrado',agenda_fila:'arquivadas',recuperacoes:[rec]}}
   if(body.p_acao==='assumir'){rec={...rec,status:'em_analise',supervisor_id:user};candidate={...candidate,recuperacoes:[rec]}}
   data={ok:true,mensagem:'Teste confirmado'};
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.6.6');await api.login('qa','senha-teste');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.7.0');await api.login('qa','senha-teste');
 const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
 const search=fn=>descend(root).find(fn);
 const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);
 const label=t=>search(n=>n.tagName==='LABEL'&&n.textContent.startsWith(t))?.children[0];
 const fill=(t,v)=>{const n=label(t);assert(n,'Missing field: '+t);n.value=v};
+const stage=async t=>search(n=>n.attributes['aria-label']==='Abrir '+t).fire('click');
+const select=async()=>search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste').fire('click');
+const save=async()=>{await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10))};
 await mod.renderAgenda(root,context);
 assert.match(root.textContent,/Pessoa Teste/);assert.match(root.textContent,/Segunda Pessoa/);
-await search(n=>n.attributes['aria-label']==='Filtrar Primeiro contato').fire('click');
-assert(requests.some(([path,q])=>path==='captacoes'&&q.get('status')==='in.(nova_captacao,aguardando_contato)'));
+assert.equal(search(n=>n.className==='ag-filter-bottom').parentNode.lastChild.className,'ag-filter-bottom');
+assert(requests.some(([path,q])=>path==='captacoes'&&q.get('agenda_fila')==='eq.novas'));
 await button('Limpar filtros').fire('click');
-assert.equal(requests.filter(([path,q])=>path==='captacoes'&&q.has('offset')).at(-1)[1].get('status'),'in.(nova_captacao,aguardando_contato,em_contato,sem_retorno,agendado,reagendado,nao_compareceu,sem_interesse,contato_invalido)');
-
-await search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste').fire('click');
+assert.equal(requests.filter(([path,q])=>path==='captacoes'&&q.has('offset')).at(-1)[1].get('agenda_fila'),'eq.novas');
+await select();
 assert.match(search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp').href,/^https:\/\/wa.me\//);
 assert.equal(search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp').target,'_blank');
-assert(!search(n=>n.textContent==='Usar tela dividida'));
-assert(!search(n=>n.className==='ag-wa-tip'));
-assert.equal(actions.length,0);
-await button('Próximo contato ›').fire('click');assert(search(n=>n.attributes['aria-label']==='Abrir atendimento de Segunda Pessoa'&&n.attributes['aria-pressed']==='true'));
-await search(n=>n.tagName==='BUTTON'&&n.textContent==='‹ Anterior'&&n.parentNode.className==='ag-detail-nav').fire('click');assert(search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'&&n.attributes['aria-pressed']==='true'));
-
-await button('Agendar visita').fire('click');
-fill('Horário','2027-01-04T13:00:00+00:00');
-await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10));
-assert.equal(actions.at(-1).p_acao,'agendar');assert.match(root.textContent,/Visita:/);assert(button('Reagendar'));assert(search(n=>n.attributes['aria-pressed']==='true'));
-await search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste').fire('click');
-await button('Cancelou / desistiu').fire('click');fill('Motivo','reason');fill('Justificativa / observações','Objeção fictícia');
-await search(n=>n.tagName==='FORM'&&n.className.includes('ag-edit')).fire('submit');await new Promise(r=>setTimeout(r,10));
-assert.equal(actions.at(-1).p_acao,'cancelar');assert.match(root.textContent,/Aguardando supervisor/);
-await button('Recuperação').fire('click');assert.match(root.textContent,/Fila do supervisor/);
-await search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste').fire('click');assert.match(root.textContent,/Superior designado/);assert(!search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp'));assert(!button('Registrar contato'));await button('Assumir recuperação').fire('click');await new Promise(r=>setTimeout(r,10));assert.equal(actions.at(-1).p_acao,'assumir');
+assert(!button('Agendar visita'));assert(!button('Registrar contato'));assert(!search(n=>n.textContent==='Mais ações'));
+assert(button('Registrar contato via WhatsApp'));assert(button('Registrar contato via telefone'));assert(button('Registrar contato via e-mail'));
+await button('Registrar contato via WhatsApp').fire('click');await new Promise(r=>setTimeout(r,10));
+assert(actions.some(x=>x.p_acao==='primeiro_contato'&&x.p_dados.canal==='whatsapp'));assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'));assert(!search(n=>n.className==='ag-edit'));
+await stage('Aguardando retorno');await select();assert(button('Agendar visita'));assert(button('Programar retorno'));assert(button('Registrar recusa'));
+await button('Programar retorno').fire('click');fill('Data e horário do retorno','2027-01-04T10:00');await save();
+assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'));
+await stage('Retornos programados');await select();assert.match(root.textContent,/Próximo contato/);
+await button('Agendar visita').fire('click');fill('Horário','2027-01-04T13:00:00+00:00');await save();
+assert(!search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'));
+await stage('Agendados');await select();assert.match(root.textContent,/Visita:/);assert(button('Reagendar'));
+await button('Cancelou / desistiu').fire('click');fill('Motivo','reason');fill('Justificativa / observações','Objeção fictícia');await save();
+await stage('Recuperação de oportunidades');await select();assert.match(root.textContent,/Superior designado/);assert(button('Assumir contato'));assert(button('Devolver com orientação'));assert(button('Arquivar oportunidade'));assert(!search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp'));
+await button('Assumir contato').fire('click');await new Promise(r=>setTimeout(r,10));assert(actions.some(x=>x.p_acao==='assumir'));
+await button('Arquivar oportunidade').fire('click');fill('Justificativa / observações','Teste');await save();
+await stage('Oportunidades arquivadas');await select();assert(button('Reativar oportunidade'));assert(!search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp'));
+await button('Atualizar').fire('click');assert(search(n=>n.attributes['aria-label']==='Abrir Oportunidades arquivadas'&&n.attributes['aria-pressed']==='true'));
+await mod.renderAgenda(root,context);assert(search(n=>n.attributes['aria-label']==='Abrir Novas captações'&&n.attributes['aria-pressed']==='true'));
 await button('Calendário').fire('click');assert.match(root.textContent,/10:00/);
 fill('Visualização','mes');await label('Visualização').fire('change');assert(search(n=>n.className.includes('ag-month')));
 await button('Configurações').fire('click');assert.equal(label('Capacidade por horário').value,'2');
-console.log('PASS: DOM simulado — agendamento, mensagem manual, cancelamento, recuperação, calendário e configuração.');
-
+console.log('PASS: DOM simulado — seis filas, primeiro contato, programação, agendamento, recuperação, arquivo, filtros no rodapé e calendário.');
