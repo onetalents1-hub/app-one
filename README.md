@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.6.4 (Login e primeira senha).
+Sistema interno de gestão, versão 0.6.5 (Central de Agendamentos).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -29,8 +29,8 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 
 
 ## Agendamentos e recuperação (etapa 05)
-- Central de contatos: carteira original de captação, pesquisa por nome/telefone e filtros de status, unidade, local, captador, responsável e período. As reabordagens de captação apontam para o cadastro original.
-- WhatsApp manual: convite, confirmação e recuperação; a mensagem é editável, e o envio não é marcado como realizado automaticamente. Menores: contato somente pelo telefone vinculado ao responsável legal. O resultado e o próximo retorno são registrados separadamente.
+- Central de contatos: fila compacta paginada (30 por página), indicadores clicáveis de primeiro contato, retornos, contatos em andamento e visitas agendadas. Pesquisa por nome/telefone e filtros de status, unidade, local, captador, responsável e período. A ficha operacional abre ao lado em tela larga; em janela estreita, a lista e o atendimento alternam, com navegação anterior/próximo. As reabordagens de captação apontam para o cadastro original.
+- WhatsApp manual: acesso direto ao contato autorizado com convite, confirmação ou recuperação; a mensagem é editável, com cópia de número e mensagem. Em navegador compatível, clique com o botão direito no link e escolha abrir na visualização dividida (não é iframe nem API). A pessoa operadora envia a mensagem e registra o resultado separadamente; o sistema não lê as conversas nem envia mensagens automaticamente. Menores: contato somente pelo telefone vinculado ao responsável legal. O resultado e o próximo retorno são registrados separadamente.
 - Agenda diária, semanal e mensal. Capacidade simultânea validada no banco com trava por unidade, horários alinhados à configuração e verificação de bloqueios. Agendador e profissional de recepção/atendimento podem ser diferentes. Reagendamentos preservam o registro anterior.
 - Agenda inicial configurada provisoriamente para segunda a sexta, 09h às 18h, 30 minutos e uma vaga simultânea. Administrador deve ajustar dias, duração e capacidade reais; alterações/bloqueios não cancelam visitas existentes. Motivos administrativos personalizáveis.
 - Recusa/desistência/ausência exige motivo e justificativa; vai à fila de recuperação técnica. Permissão agendamentos.recuperar atribuída inicialmente a gestor e administrador, com análise obrigatoriamente por outro usuário. Supervisor assume um caso, agenda, devolve, programa retorno ou encerra. O telefone inválido é devolvido à revisão e o mesmo número fica indisponível até correção.
@@ -93,3 +93,4 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 - Captador: Nova captação, Minhas captações e Meus resultados, mesmos indicadores do celular; consulta de histórico somente dos registros autorizados e WhatsApp temporário direto, sem prévia.
 - Gestão: Visão geral com filtros, desempenho por captador e local, indicadores com abertura da carteira filtrada; carteira tabular, busca nome/telefone, situação, tipo, tempo de espera e ações protegidas. Reabordagens não duplicam os indicadores. Solicitações com filtro e contadores.
 - Cadastro de locais e operação mobile preservados. A migração read-only `db/04.2-captacao-desktop.sql` respeita a permissão de captação e escopo de unidades; histórico expõe somente eventos operacionais e motivos padronizados (não notas internas). Testes transacionais: `db/04.2-teste-desktop.sql`.
+

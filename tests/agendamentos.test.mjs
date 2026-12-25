@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {calendarRange,addDays,dayOf,whatsappHref,contactMessage,agendaAllowed} from '../agendamentos.js';
+import {calendarRange,addDays,dayOf,whatsappHref,contactMessage,agendaAllowed,queueParams} from '../agendamentos.js';
 assert.deepEqual(calendarRange('2026-12-23','semana'),{start:'2026-12-21',end:'2026-12-28'});
 assert.deepEqual(calendarRange('2026-12-23','mes'),{start:'2026-12-01',end:'2027-01-01'});
 assert.deepEqual(calendarRange('2026-12-23','dia'),{start:'2026-12-23',end:'2026-12-24'});
@@ -13,3 +13,16 @@ assert.match(contactMessage('Nome fictício',false,null,true),/esclarecer suas d
 assert(!agendaAllowed({roles:[{nome:'captador'}],permissions:new Set(['agendamentos.visualizar'])}));
 assert(agendaAllowed({roles:[{nome:'agendador'}],permissions:new Set(['agendamentos.visualizar'])}));
 console.log('PASS: calendário, horários locais, WhatsApp manual, contato com responsável e perfis.');
+
+
+const first=queueParams({unit:'unidade',filter:'novos',page:2,search:'+55 (15) 99999-9999',inicio:'2026-12-01',fim:'2026-12-25'});
+assert.equal(first.status,'in.(nova_captacao,aguardando_contato)');
+assert.equal(first.offset,'60');assert.equal(first.limit,'31');
+assert.equal(first['pessoa.telefone'],'ilike.*15999999999*');
+assert.equal(first.and,'(data_captacao.gte.2026-12-01T00:00:00-03:00,data_captacao.lt.2026-12-26T00:00:00-03:00)');
+assert(!first.select.includes('data_nascimento,telefone'));
+assert.equal(queueParams({unit:'unidade',filter:'retornos',nextDay:'2026-12-26'}).proximo_contato,'lt.2026-12-26T00:00:00-03:00');
+assert.equal(queueParams({unit:'unidade',recovery:true,responsavel:'qa'}).supervisor_id,'eq.qa');
+const confirmed=queueParams({unit:'unidade',filter:'confirmado'});assert.equal(confirmed['agendamentos.status'],'eq.confirmado');assert.match(confirmed.select,/agendamentos_captacao_id_fkey!inner/);
+assert.throws(()=>queueParams({unit:'unidade',inicio:'2026-12-25',fim:'2026-12-01'}),/Período inválido/);
+console.log('PASS: filtros, telefone normalizado, paginação, confirmação e escopo da fila.');
