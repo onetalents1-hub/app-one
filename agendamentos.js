@@ -260,8 +260,7 @@ async function detail(card,row,env,reload,recoveryId=null){
   const copy=async text=>{try{await navigator.clipboard.writeText(text);copyState.textContent='Copiado.'}catch{copyState.textContent='Não foi possível copiar automaticamente. Selecione o texto e copie manualmente.'}};
   const tel=e('span','ag-phone',formatPhone(contact.telefone));
   const edit=add(e('details','ag-wa-edit'),e('summary','','Editar mensagem'),m.wrap,btn('Copiar mensagem','secondary ag-compact-btn',()=>copy(val(m))));
-  const tip=add(e('details','ag-wa-tip'),e('summary','','Usar tela dividida'),e('p','cap-help','No Chrome, clique com o botão direito em Abrir WhatsApp e escolha a opção de abrir na visualização dividida, caso disponível. Se o WhatsApp já estiver aberto ao lado, copie o número e encontre a conversa por lá. Nenhuma mensagem é enviada automaticamente.'));
-  const form=add(e('div','ag-whatsapp'),add(e('div','ag-wa-header'),add(e('div'),e('strong','','WhatsApp'),tel),btn('Copiar número','secondary ag-compact-btn',()=>copy(contact.telefone))),...(contact.menor?[e('p','cap-help','Contato com responsável legal.')]:[]),go,edit,tip,copyState);
+  const form=add(e('div','ag-whatsapp'),add(e('div','ag-wa-header'),add(e('div'),e('strong','','WhatsApp'),tel),btn('Copiar número','secondary ag-compact-btn',()=>copy(contact.telefone))),...(contact.menor?[e('p','cap-help','Contato com responsável legal.')]:[]),go,edit,copyState);
   box.append(form);
  }else if(!finished&&can(c,'contatos.visualizar'))box.append(e('p','notice',rec&&!owned?'Caso encaminhado: o contato fica reservado ao supervisor designado.':'Contato indisponível ou bloqueado. Não faça nova abordagem sem validar o cadastro.'));
  box.append(actions);

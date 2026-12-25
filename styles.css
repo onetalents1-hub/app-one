@@ -223,7 +223,7 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 @media(max-width:650px){.cap-desk-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cap-desk-metric{min-height:100px;padding:11px}.cap-desk-metric strong{font-size:30px}.cap-desk-filter-row>.cap-field{min-width:125px}.cap-desk-table{min-width:660px}.cap-desk-correction-counts{gap:6px}.cap-desk-correction-count{padding:9px}.cap-history-row{grid-template-columns:1fr}}
 
 
-/* 05 — Central de agendamentos: estação de trabalho desktop e meia tela. */
+/* 05 — Central de agendamentos: estação de trabalho desktop com layout responsivo. */
 .one-agenda .content{max-width:1540px;padding:24px 26px}
 .one-agenda .page-heading{margin-bottom:15px}
 .one-agenda .page-heading h1{font-size:30px;margin-bottom:5px}
@@ -248,8 +248,8 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 .ag-search-row .cap-field{flex:1;min-width:0}
 .ag-search-row .cap-field:first-child{flex:1.4}
 .ag-search-form>.secondary{justify-self:start}
-.ag-advanced,.ag-more,.ag-wa-edit,.ag-wa-tip{font-size:13px}
-.ag-advanced summary,.ag-more summary,.ag-history summary,.ag-wa-edit summary,.ag-wa-tip summary{cursor:pointer;font-weight:600}
+.ag-advanced,.ag-more,.ag-wa-edit{font-size:13px}
+.ag-advanced summary,.ag-more summary,.ag-history summary,.ag-wa-edit summary{cursor:pointer;font-weight:600}
 .ag-advanced-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:11px}
 .ag-workspace{display:grid;grid-template-columns:minmax(255px,.85fr) minmax(0,1.35fr);gap:16px;align-items:start;min-width:0}
 .ag-list-pane,.ag-detail-pane{min-width:0}
@@ -291,9 +291,9 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 .ag-wa-header>div{display:grid;gap:4px}
 .ag-wa-header strong{font-size:13px;color:#286145}.ag-phone{font-weight:650;font-size:16px;color:#183c2a}
 .ag-wa-open{display:flex;justify-content:center;text-align:center;min-height:42px;align-items:center;text-decoration:none}
-.ag-wa-edit .cap-field,.ag-wa-tip p{margin:8px 0}
+.ag-wa-edit .cap-field{margin:8px 0}
 .ag-wa-edit textarea{width:100%}
-.ag-wa-tip summary,.ag-wa-edit summary{font-size:12px;color:#41674e}
+.ag-wa-edit summary{font-size:12px;color:#41674e}
 .ag-primary-actions{gap:8px}.ag-primary-actions .primary{order:-1}
 .ag-more{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .ag-more[open] summary{margin-bottom:10px}
@@ -316,7 +316,7 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
 .ag-slot-body .ag-calendar-visit{margin:0}
 .ag-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .ag-config-grid .ag-panel:last-child{grid-column:1/-1}
-/* Switch to list/detail navigation in a narrow desktop split view. */
+/* Switch to list/detail navigation in a narrow browser window. */
 @media(max-width:1200px){
  .ag-workspace{grid-template-columns:minmax(0,1fr)}
  .ag-workspace:not(.ag-contact-focus) .ag-detail-pane{display:none}

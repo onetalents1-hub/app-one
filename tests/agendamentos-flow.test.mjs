@@ -54,7 +54,7 @@ globalThis.fetch=async(url,o)=>{
  }
  return Response.json(data);
 };
-const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.6.5');await api.login('qa','senha-teste');
+const api=await import('../auth.js?v=0.4.1');const mod=await import('../agendamentos.js?v=0.6.6');await api.login('qa','senha-teste');
 const context={profile:{id:user,nome_completo:'Administrador Teste'},permissions:new Set(['agendamentos.visualizar','contatos.visualizar','contatos.cadastrar','agendamentos.cadastrar','agendamentos.editar','agendamentos.recuperar','recepcao.editar','captacao.visualizar','configuracoes.visualizar']),units:[{id:unit,nome:'Unidade Teste'}],roles:[{nome:'administrador'}],active:()=>true};
 const search=fn=>descend(root).find(fn);
 const button=t=>search(n=>n.tagName==='BUTTON'&&n.textContent===t);
@@ -69,6 +69,9 @@ assert.equal(requests.filter(([path,q])=>path==='captacoes'&&q.has('offset')).at
 
 await search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste').fire('click');
 assert.match(search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp').href,/^https:\/\/wa.me\//);
+assert.equal(search(n=>n.tagName==='A'&&n.textContent==='Abrir WhatsApp').target,'_blank');
+assert(!search(n=>n.textContent==='Usar tela dividida'));
+assert(!search(n=>n.className==='ag-wa-tip'));
 assert.equal(actions.length,0);
 await button('Próximo contato ›').fire('click');assert(search(n=>n.attributes['aria-label']==='Abrir atendimento de Segunda Pessoa'&&n.attributes['aria-pressed']==='true'));
 await search(n=>n.tagName==='BUTTON'&&n.textContent==='‹ Anterior'&&n.parentNode.className==='ag-detail-nav').fire('click');assert(search(n=>n.attributes['aria-label']==='Abrir atendimento de Pessoa Teste'&&n.attributes['aria-pressed']==='true'));
