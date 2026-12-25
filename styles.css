@@ -119,14 +119,28 @@
 .mobile-stage{justify-self:start;background:#ededed;color:#444;border-radius:16px;padding:5px 9px;font-size:12px;font-weight:650;max-width:100%}.mobile-stage.positive{background:#e4f5e9;color:#215a37}.mobile-stage.attention{background:#fae9e5;color:#8d3731}
 .mobile-handoff{color:#777}.mobile-record-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;margin-top:4px}.mobile-record-actions button{min-height:44px;font-size:12px;padding:8px 6px}
 .mobile-wa-small{background:#e8f4ec;color:#216640;border:1px solid #c7e6d1;border-radius:8px;font-weight:650}
-.mobile-results-hero{display:grid;gap:8px;background:#171717;color:white;border-radius:14px;padding:19px}.mobile-results-hero>p,.mobile-results-hero>small{color:#c4c4c4;font-size:13px}.mobile-results-total{font-size:44px;line-height:1.06;letter-spacing:-2px}
-.mobile-results-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding-top:14px;margin-top:4px;border-top:1px solid #444}
-.mobile-results-metrics>div{display:grid;gap:4px;align-content:start}.mobile-results-metrics strong{font-size:23px;color:#c5e8cd}.mobile-results-metrics span{font-size:11px;color:#c9c9c9;line-height:1.3}
-.mobile-funnel-row{display:grid;gap:7px;margin-top:15px}.mobile-funnel-label,.mobile-attention-row{display:flex;justify-content:space-between;align-items:center;gap:9px;font-size:13px}
-.mobile-funnel-row progress{width:100%;height:9px;appearance:none;border:0;border-radius:8px;overflow:hidden;background:#e9e9e9}.mobile-funnel-row progress::-webkit-progress-bar{background:#e9e9e9}.mobile-funnel-row progress::-webkit-progress-value{background:#4d4d4d;border-radius:8px}.mobile-funnel-row progress::-moz-progress-bar{background:#4d4d4d;border-radius:8px}
-.mobile-attention-row{padding:11px 0;border-bottom:1px solid #efefef}.mobile-attention-row:last-child{border-bottom:0}.mobile-attention-row.priority strong{color:#a13737}
+/* Simplified mobile results: four large milestones and three contact indicators. */
+.mobile-results{gap:12px}
+.mobile-results-hero,.mobile-results-card,.mobile-results-closed{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;border-radius:14px;min-width:0}
+.mobile-results-hero{background:#171717;color:white;padding:17px 14px;min-height:112px}
+.mobile-results-label{font-size:14px;line-height:1.35;font-weight:650}
+.mobile-results-hero .mobile-results-label{color:#e8e8e8}
+.mobile-results-number{font-size:43px;line-height:1.04;letter-spacing:-1.8px;font-weight:780;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+.mobile-results-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mobile-results-card{background:#fff;border:1px solid var(--line);padding:15px 6px;min-height:83px}
+.mobile-results-card .mobile-results-label{color:#606060;font-size:13px}
+.mobile-results-card .mobile-results-number{font-size:31px;letter-spacing:-.8px}
+.mobile-results-closed{background:#e7f4ea;color:#215f37;border:1px solid #cce5d1;padding:15px 12px;min-height:105px}
+.mobile-results-closed .mobile-results-number{font-size:40px}
+.mobile-results-note{font-size:11px;line-height:1.35;color:#386344;margin:2px 0 0}
+.mobile-results-contact{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px}
+.mobile-results-contact h2{font-size:15px;line-height:1.35;margin:0 0 7px}
+.mobile-attention-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee;font-size:13px;line-height:1.35}
+.mobile-attention-row:last-child{border-bottom:0;padding-bottom:2px}
+.mobile-attention-row strong{font-size:19px;line-height:1.2;flex-shrink:0;font-variant-numeric:tabular-nums}
+.mobile-attention-row.needs-contact strong{color:#a13737}.mobile-attention-row.awaiting strong{color:#8d5b21}.mobile-attention-row.responded strong{color:#237748}
 .mobile-wa-notice{margin-bottom:12px}
-@media(max-width:360px){.mobile-nav-button span{font-size:9px}.one-mobile .content{padding-left:11px;padding-right:11px}.mobile-results-metrics strong{font-size:20px}}
+@media(max-width:360px){.mobile-nav-button span{font-size:9px}.one-mobile .content{padding-left:11px;padding-right:11px}.mobile-results-card .mobile-results-label{font-size:12px}}
 
 /* Gestão de cargos */
 .role-profile-info{display:grid;gap:6px;margin:10px 0}.role-profile-info p{margin:0}.role-profile-info .mg-actions{margin:4px 0}.role-danger{color:var(--danger)}.role-danger:disabled{opacity:.45;cursor:not-allowed}.mg-individual-group .mg-check{margin:0;white-space:normal;align-items:flex-start}.mg-individual-group .mg-check input{flex:none}

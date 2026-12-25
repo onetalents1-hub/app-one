@@ -625,8 +625,17 @@ async function mobileMyCaptures(root,c){
  }
  filter.onChange(()=>load());await load();
 }
-const stages=[['Pessoas captadas','total'],['Tentativas de contato','tentativas'],['Contatos realizados','contatos'],['Agendamentos','agendamentos'],['Comparecimentos','comparecimentos'],['Avaliações realizadas','avaliacoes'],['Fechamentos comerciais','fechamentos'],['Contratos registrados','contratos']];
-const pending=[['Ainda não abordadas','nao_abordado'],['Aguardando resposta','aguardando_resposta'],['Contatadas — sem agendamento','contatado'],['Agendadas — aguardando visita','agendado'],['Não compareceram','nao_compareceu'],['Cancelaram','cancelado'],['Sem interesse','sem_interesse'],['Contato inválido','contato_invalido'],['Recuperação / reabordagem','reabordagem'],['Compareceram — avaliação pendente','compareceu'],['Avaliadas — sem fechamento','avaliacao_realizada'],['Em negociação','em_negociacao'],['Encerradas','encerrado'],['Sem fechamento','sem_fechamento']];
+// Keep the detailed database indicators; the field team's screen shows only the essentials.
+export function mobileResultsSummary(s){
+ const required=['total','agendamentos','comparecimentos','fechamentos','contratos','contatos'];
+ if(!s||required.some(k=>!Number.isSafeInteger(s[k])||s[k]<0)||!s.situacoes||typeof s.situacoes!=='object')throw Error('Dados indisponíveis');
+ const status=k=>Number.isSafeInteger(s.situacoes[k])&&s.situacoes[k]>=0?s.situacoes[k]:0;
+ return {
+  captadas:s.total,agendadas:s.agendamentos,compareceram:s.comparecimentos,
+  fechamentos:s.fechamentos,contratos:s.contratos,naoContatadas:status('nao_abordado'),
+  aguardando:status('aguardando_resposta'),responderam:s.contatos
+ };
+}
 async function mobileResults(root,c){
  const filter=mobilePeriod('semana'),body=e('div','mobile-results');
  root.append(filter.form,body);
@@ -637,22 +646,22 @@ async function mobileResults(root,c){
   try{
    const s=await api.rpc('mobile_resultados',r);
    if(!current(c,root)||request!==seq)return;
-   if(!s||typeof s.total!=='number')throw Error('Dados indisponíveis');
-   const number=k=>Number(s[k]||0);
-   const percent=s.total?(100*number('fechamentos')/s.total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
-   const hero=e('section','mobile-results-hero');
-   hero.append(e('p','','Pessoas captadas'),e('strong','mobile-results-total',s.total),e('small','',number('reabordagens')+' reabordagens no período'));
-   const metrics=e('div','mobile-results-metrics');
-   for(const [label,value] of [['Fechamentos',number('fechamentos')],['Conversão',percent],['Contratos registrados',number('contratos')]])metrics.append(add(e('div'),e('strong','',value),e('span','',label)));
-   hero.append(metrics);
-   const funnel=panel('Evolução das captações');
-   for(const [label,key] of stages){
-    const progress=e('progress');progress.max=Math.max(s.total,number(key),1);progress.value=number(key);progress.setAttribute('aria-label',label);
-    funnel.append(add(e('div','mobile-funnel-row'),add(e('div','mobile-funnel-label'),e('span','',label),e('strong','',number(key))),progress));
-   }
-   const attention=panel('Pontos de atenção');
-   for(const [label,key] of pending)attention.append(add(e('div','mobile-attention-row'+(['nao_abordado','aguardando_resposta','nao_compareceu'].includes(key)?' priority':'')),e('span','',label),e('strong','',Number(s.situacoes?.[key]||0))));
-   body.replaceChildren(hero,funnel,attention,e('p','cap-help','Os resultados seguem a data da primeira captação, mesmo quando a evolução acontece depois. Reabordagens são mostradas separadamente, sem duplicar pessoas. Fechamento comercial não equivale à formalização do contrato.'));
+   const data=mobileResultsSummary(s);
+   const metric=(cls,label,value)=>add(e('div',cls),e('span','mobile-results-label',label),e('strong','mobile-results-number',value.toLocaleString('pt-BR')));
+   const hero=metric('mobile-results-hero','Pessoas captadas',data.captadas);
+   const pair=add(e('div','mobile-results-pair'),
+    metric('mobile-results-card','Agendadas',data.agendadas),
+    metric('mobile-results-card','Compareceram',data.compareceram));
+   const closed=metric('mobile-results-closed','Fechamentos',data.fechamentos);
+   // Commercial acceptance and formalized contracts remain distinct.
+   closed.append(e('p','mobile-results-note','Contratos registrados: '+data.contratos.toLocaleString('pt-BR')));
+   const attention=add(e('section','mobile-results-contact'),e('h2','','Acompanhamento dos contatos'));
+   for(const [label,value,cls] of [
+    ['Ainda não contatadas',data.naoContatadas,'needs-contact'],
+    ['Aguardando resposta',data.aguardando,'awaiting'],
+    ['Já responderam',data.responderam,'responded']
+   ])attention.append(add(e('div','mobile-attention-row '+cls),e('span','',label),e('strong','',value.toLocaleString('pt-BR'))));
+   body.replaceChildren(hero,pair,closed,attention);
   }catch{if(current(c,root)&&seq===request)body.replaceChildren(msg('Não foi possível consultar seus resultados.'),btn('Tentar novamente','secondary',load))}
  }
  filter.onChange(load);await load();

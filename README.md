@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.6.0 (Etapa 04.1 — Captação mobile).
+Sistema interno de gestão, versão 0.6.2 (Etapa 04.1 — Meus Resultados simplificado).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -84,3 +84,6 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 Em telas pequenas, o perfil exclusivamente captador entra em Nova captação. Administrador/gestor com acesso à captação escolhe Captação ou Sistema completo; computador mantém o fluxo anterior. O menu inferior tem Nova captação, Minhas captações, WhatsApp e Meus resultados. O formulário existente mantém o local após salvar. As estatísticas são atribuídas à data da primeira captação, e reabordagens não duplicam o resultado comercial. O fechamento da negociação é separado do contrato formal (módulo em desenvolvimento).
 
 O WhatsApp é temporário: o atalho prepara captações do dia ainda sem solicitação de encaminhamento, abre o WhatsApp sem prévia e registra a solicitação (não o envio confirmado). Listas muito extensas são divididas em lotes por limite de URL; basta tocar novamente. Reenvio individual continua disponível. A migração `db/04.1-captacao-mobile.sql` deve estar aplicada antes da publicação. Teste transacional: `db/04.1-teste-mobile.sql`.
+
+### 04.1 — Meus Resultados simplificado (v0.6.2)
+A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechamentos e a situação dos contatos (ainda não contatadas, aguardando resposta, já responderam). Contratos formalizados são distintos dos fechamentos comerciais. Sem bonificações ou regras financeiras. O banco, a carteira individual, o WhatsApp e os demais módulos permanecem inalterados.

@@ -1,6 +1,6 @@
 import {CONFIG} from './config.js?v=0.4.1';
 import * as api from './auth.js?v=0.4.1';
-import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao,renderCaptacaoMobile,openMobileWhatsApp} from './captacao.js?v=0.6.0';
+import {renderCaptacao,renderCaptadorDashboard,external,resetCaptacao,renderCaptacaoMobile,openMobileWhatsApp} from './captacao.js?v=0.6.2';
 import {renderGestao} from './gestao.js?v=0.6.1';
 import {renderAgenda,resetAgenda,agendaAllowed} from './agendamentos.js?v=0.4.1';
 import {renderRecepcao,resetRecepcao} from './recepcao.js?v=0.5.0';
