@@ -5,7 +5,7 @@ const STATUS={nova_captacao:'Nova captação',aguardando_contato:'Aguardando con
 const REC={pendente:'Aguardando supervisor',em_analise:'Em recuperação',reabordar:'Reabordagem programada',recuperada:'Recuperado',devolvida:'Devolvido ao agendamento',encerrada:'Encerrado'};
 const OPEN=['pendente','em_analise','reabordar'];
 const ACTIVE=['agendado','confirmado'];
-export const STAGES=[['novas','Novas captações'],['aguardando','Aguardando retorno'],['retornos','Retornos programados'],['agendados','Agendados'],['confirmadas','Presenças confirmadas'],['recuperacao','Recuperação de oportunidades'],['arquivadas','Oportunidades arquivadas']];
+export const STAGES=[['novas','Novas captações'],['aguardando','Aguardando retorno'],['retornos','Retornos programados'],['agendados','Agendados'],['confirmadas','Presenças confirmadas'],['comparecimentos','Comparecimentos'],['recuperacao','Recuperação de oportunidades'],['arquivadas','Oportunidades arquivadas']];
 const stageOf=r=>(['agendado','reagendado'].includes(r.status)||r.agenda_fila==='agendados')&&(r.agendamentos||[]).some(a=>a.status==='confirmado')?'confirmadas':r.agenda_fila??(r.status==='encerrado'?'arquivadas':['sem_interesse','nao_compareceu','contato_invalido'].includes(r.status)?'recuperacao':['agendado','reagendado'].includes(r.status)?'agendados':['compareceu','contratado','convertido_em_talento'].includes(r.status)?null:r.proximo_contato?'retornos':['nova_captacao','aguardando_contato'].includes(r.status)&&!r.responsavel_contato_id?'novas':'aguardando');
 const stageLabel=r=>STAGES.find(x=>x[0]===stageOf(r))?.[1]||STATUS[r.status]||'—';
 const can=(c,...p)=>p.some(x=>c.permissions.has(x));
@@ -48,8 +48,9 @@ const msg=(text,ok=false)=>{const m=e('p','message'+(ok?' ok':''),text);m.role='
 function feedback(m,text,ok=false){m.hidden=!text;m.textContent=text;m.className='message'+(ok?' ok':'')}
 const activeRec=row=>(row.recuperacoes||[]).find(r=>OPEN.includes(r.status));
 const currentAppointment=row=>(row.agendamentos||[]).find(a=>ACTIVE.includes(a.status));
+const attendedAppointment=row=>(row.agendamentos||[]).filter(a=>a.status==='compareceu').sort((a,b)=>String(b.data_hora_comparecimento||b.data_hora_agendamento||'').localeCompare(String(a.data_hora_comparecimento||a.data_hora_agendamento||'')))[0];
 const localName=r=>[r.local?.nome_local,r.local?.identificacao_unidade,r.local?.cidade].filter(Boolean).join(' — ');
-const selection='id,agenda_fila,agenda_reserva_id,agenda_reserva_ate,pessoa_id,unidade_id,captador_id,responsavel_contato_id,status,data_captacao,proximo_contato,observacoes,local_captacao_id,pessoa:pessoas!captacoes_pessoa_id_fkey!inner(id,nome_completo,data_nascimento),local:locais_captacao!captacoes_local_captacao_id_unidade_id_fkey(nome_local,identificacao_unidade,cidade),agendamentos!agendamentos_captacao_id_fkey(id,status,data_hora_agendamento,duracao_minutos,profissional_id,agendador_id,motivo_cancelamento,observacoes,created_at),recuperacoes:agenda_recuperacoes(id,status,motivo_id,justificativa,encaminhado_por_id,supervisor_id,proximo_contato,created_at,resolucao,resolved_at)';
+const selection='id,agenda_fila,agenda_reserva_id,agenda_reserva_ate,pessoa_id,unidade_id,captador_id,responsavel_contato_id,status,data_captacao,proximo_contato,observacoes,local_captacao_id,pessoa:pessoas!captacoes_pessoa_id_fkey!inner(id,nome_completo,data_nascimento),local:locais_captacao!captacoes_local_captacao_id_unidade_id_fkey(nome_local,identificacao_unidade,cidade),agendamentos!agendamentos_captacao_id_fkey(id,status,data_hora_agendamento,data_hora_comparecimento,duracao_minutos,profissional_id,agendador_id,motivo_cancelamento,observacoes,created_at),recuperacoes:agenda_recuperacoes(id,status,motivo_id,justificativa,encaminhado_por_id,supervisor_id,proximo_contato,created_at,resolucao,resolved_at)';
 async function getAll(table,params){let out=[];for(let offset=0;;offset+=500){const r=await api.rows(table,{...params,limit:'500',offset:String(offset)});out.push(...r);if(r.length<500)return out}}
 function selectUnit(c,value){return field('Unidade',{options:c.units.map(u=>[u.id,u.nome]),value})}
 let state={user:null,view:'fila',unit:'',date:'',mode:'dia',detail:null};
@@ -85,10 +86,11 @@ export async function renderAgenda(root,c,initial='fila'){
 export function queueParams({unit,stage='novas',filter='',page=0,search='',captador='',responsavel='',local='',inicio='',fim='',sort='antigos',pageSize=30}){
  if(!STAGES.some(x=>x[0]===stage))throw Error('Fila inválida.');
  const params={select:selection,agenda_fila:'eq.'+(stage==='confirmadas'?'agendados':stage),order:sort==='retornos'||stage==='retornos'?'proximo_contato.asc.nullslast,data_captacao.asc,id.asc':sort==='recentes'?'data_captacao.desc,id.desc':'data_captacao.asc,id.asc',limit:String(pageSize+1),offset:String(page*pageSize),unidade_id:'eq.'+unit,captacao_original_id:'is.null'};
- if(['agendados','confirmadas'].includes(stage)){
+ if(['agendados','confirmadas','comparecimentos'].includes(stage)){
   params.select=params.select.replace('agendamentos!agendamentos_captacao_id_fkey(','agendamentos!agendamentos_captacao_id_fkey!inner(');
-  params['agendamentos.status']=stage==='confirmadas'?'eq.confirmado':'eq.agendado';
-  if(filter&&filter!=='confirmado')params.status='eq.'+filter;
+  params['agendamentos.status']=stage==='comparecimentos'?'eq.compareceu':stage==='confirmadas'?'eq.confirmado':'eq.agendado';
+  if(stage==='comparecimentos')delete params.agenda_fila;
+  else if(filter&&filter!=='confirmado')params.status='eq.'+filter;
  }else if(filter)params.status='eq.'+filter;
  if(captador)params.captador_id='eq.'+captador;if(responsavel)params.responsavel_contato_id='eq.'+responsavel;if(local)params.local_captacao_id='eq.'+local;
  if(inicio&&fim&&inicio>fim)throw Error('Período inválido.');
@@ -114,7 +116,7 @@ async function queue(body,env){
  form.append(add(e('div','ag-search-row'),search.wrap,status.wrap,submit),advanced,clear);
  const workspace=e('div','ag-workspace'),listPane=e('section','ag-list-pane'),listTitle=e('div','ag-list-heading'),countLabel=e('p','muted',''),list=e('div','ag-lead-list'),pager=e('div','ag-page-nav');listPane.append(listTitle,list,pager);listTitle.append(e('h3','','Pessoas captadas'),countLabel);
  const detailPane=e('section','ag-detail-pane'),detailNav=e('div','ag-detail-nav'),detailHost=e('div','ag-detail-host');detailPane.append(detailNav,detailHost);workspace.append(listPane,detailPane);p.append(workspace);const filterPanel=add(e('section','ag-filter-bottom'),e('h3','','Filtros da fila'),form);p.append(filterPanel);
- let request=0,metricRequest=0,page=0,hasNext=false,items=[],selected=null,selectedIndex=-1,loading=false,hiddenList=false,applied={filter:'',search:'',captador:'',responsavel:'',local:'',inicio:'',fim:'',sort:'antigos'};
+ let request=0,metricRequest=0,page=0,hasNext=false,items=[],selected=null,selectedIndex=-1,selectedHistoryOnly=false,loading=false,hiddenList=false,applied={filter:'',search:'',captador:'',responsavel:'',local:'',inicio:'',fim:'',sort:'antigos'};
  const alive=()=>p.isConnected&&c.active();
  const makeFilter=()=>({filter:val(status),search:can(c,'contatos.visualizar')||!/^[\d+().\s-]+$/.test(val(search))?val(search):'',captador:val(captador),responsavel:val(resp),local:val(local),inicio:val(inicio),fim:val(fim),sort:val(sort)});
  const keyOf=x=>x.id;
@@ -122,9 +124,9 @@ async function queue(body,env){
  const setFocus=on=>{hiddenList=on;workspace.className='ag-workspace'+(on?' ag-contact-focus':'');};
  function clearDetail(){detailNav.replaceChildren();detailHost.replaceChildren(add(e('div','ag-empty-detail'),e('h3','','Selecione uma pessoa'),e('p','muted','Clique em um nome da fila para visualizar o atendimento.')))}
  clearDetail();
- function releaseSelected(){const old=selected;if(old&&stageOf(old)==='novas'&&can(c,'contatos.cadastrar'))api.rpc('agenda_acao',{p_captacao:old.id,p_acao:'liberar_reserva',p_dados:{}}).catch(()=>{});}
+ function releaseSelected(){const old=selected;if(old&&!selectedHistoryOnly&&stageOf(old)==='novas'&&can(c,'contatos.cadastrar'))api.rpc('agenda_acao',{p_captacao:old.id,p_acao:'liberar_reserva',p_dados:{}}).catch(()=>{});}
  env.release=releaseSelected;
- function resetSelection(){releaseSelected();selected=null;selectedIndex=-1;setFocus(false);clearDetail()}
+ function resetSelection(){releaseSelected();selected=null;selectedIndex=-1;selectedHistoryOnly=false;setFocus(false);clearDetail()}
  function nav(){detailNav.replaceChildren();if(!selected)return;
   const back=navBtn('‹ Voltar à lista',()=>setFocus(false));back.className+=' ag-back-list';
   const prev=navBtn('‹ Anterior',()=>move(-1)),next=navBtn('Próximo contato ›',()=>move(1));
@@ -137,18 +139,18 @@ async function queue(body,env){
   if(dir>0&&hasNext)load(page+1,{edge:'first'});else if(dir<0&&page>0)load(page-1,{edge:'last'});
  }
  function itemButton(x,i){
-  const row=rowOf(x),r=activeRec(row)||(stage==='arquivadas'?(row.recuperacoes||[]).filter(r=>r.status==='encerrada').sort((a,b)=>String(b.resolved_at||'').localeCompare(String(a.resolved_at||'')))[0]:null),a=currentAppointment(row),person=row.pessoa;
+  const row=rowOf(x),r=activeRec(row)||(stage==='arquivadas'?(row.recuperacoes||[]).filter(r=>r.status==='encerrada').sort((a,b)=>String(b.resolved_at||'').localeCompare(String(a.resolved_at||'')))[0]:null),historyOnly=stage==='comparecimentos',a=historyOnly?attendedAppointment(row):currentAppointment(row),person=row.pessoa;
   const b=btn('','ag-lead-row'+(selected&&keyOf(selected)===keyOf(x)?' ag-lead-current':''),()=>openItem(x,i));b.setAttribute('aria-label','Abrir atendimento de '+person.nome_completo);b.setAttribute('aria-pressed',String(!!selected&&keyOf(selected)===keyOf(x)));
   const initials=String(person.nome_completo).trim().split(/\s+/).slice(0,2).map(n=>n[0]||'').join('').toUpperCase();
   const years=age(person.data_nascimento),subtitle=[years===null?'':years+' anos',localName(row)].filter(Boolean).join(' · ');
   const main=add(e('div','ag-lead-main'),e('strong','',person.nome_completo),e('small','',subtitle||'Captação'));
   const next=row.proximo_contato||r?.proximo_contato;
-  if(a)main.append(e('small','ag-lead-visit','Visita: '+fmt(a.data_hora_agendamento)));
-  else if(next)main.append(e('small',new Date(next)<=new Date()?'ag-lead-overdue':'','Retorno: '+fmt(next)));
+  if(a)main.append(e('small','ag-lead-visit',historyOnly?'Chegada: '+fmt(a.data_hora_comparecimento):'Visita: '+fmt(a.data_hora_agendamento)));
+  else if(next&&!historyOnly)main.append(e('small',new Date(next)<=new Date()?'ag-lead-overdue':'','Retorno: '+fmt(next)));
   if(r&&['recuperacao','arquivadas'].includes(stage))main.append(e('small','','Motivo: '+(reasons.find(m=>m.id===r.motivo_id)?.nome||'Registrado')));
   if(row.responsavel_contato_id&&stage!=='novas')main.append(e('small','','Responsável: '+personName(row.responsavel_contato_id)));
   if(stage==='novas'&&row.agenda_reserva_id&&row.agenda_reserva_id!==c.profile.id&&new Date(row.agenda_reserva_ate)>new Date())main.append(e('small','','Em atendimento por '+personName(row.agenda_reserva_id)));
-  b.append(e('span','ag-avatar',initials||'—'),main,add(e('div','ag-lead-state'),pill(r?.status||a?.status||row.status,!!r),e('span','ag-lead-arrow','›')));
+  b.append(e('span','ag-avatar',initials||'—'),main,add(e('div','ag-lead-state'),pill(historyOnly?'compareceu':r?.status||a?.status||row.status,!historyOnly&&!!r),e('span','ag-lead-arrow','›')));
   return b;
  }
  function paintList(){list.replaceChildren();items.forEach((x,i)=>list.append(itemButton(x,i)));
@@ -159,12 +161,12 @@ async function queue(body,env){
  }
  async function openItem(x,i,{focus=true}={}){
   if(!alive()||loading||!rowOf(x)?.pessoa)return;
-  if(selected&&selected.id!==x.id)releaseSelected();selected=x;selectedIndex=i;setFocus(focus||hiddenList);paintList();detailHost.replaceChildren();
-  const row=rowOf(x),rec=activeRec(row)||(stage==='arquivadas'?(row.recuperacoes||[]).filter(r=>r.status==='encerrada').sort((a,b)=>String(b.resolved_at||'').localeCompare(String(a.resolved_at||'')))[0]:null),appt=currentAppointment(row);
+  if(selected&&selected.id!==x.id)releaseSelected();selected=x;selectedIndex=i;selectedHistoryOnly=stage==='comparecimentos';setFocus(focus||hiddenList);paintList();detailHost.replaceChildren();
+  const row=rowOf(x),rec=activeRec(row)||(stage==='arquivadas'?(row.recuperacoes||[]).filter(r=>r.status==='encerrada').sort((a,b)=>String(b.resolved_at||'').localeCompare(String(a.resolved_at||'')))[0]:null),historyOnly=stage==='comparecimentos',appt=historyOnly?attendedAppointment(row):currentAppointment(row);
   // The selected card is independent of the queue; refreshing or filtering never starts a conversation.
-  const card=record(row,env,rec,appt);card.className+=' ag-selected-record';detailHost.append(card);
+  const card=record(row,env,historyOnly?null:rec,appt,historyOnly);card.className+=' ag-selected-record';detailHost.append(card);
   if(['recuperacao','arquivadas'].includes(stage)&&rec){card.append(e('p','ag-recovery-reason','Motivo: '+(reasons.find(y=>y.id===rec.motivo_id)?.nome||'Registrado')+' — '+rec.justificativa),e('p','cap-help','Encaminhado por '+personName(rec.encaminhado_por_id)+' · Supervisor: '+personName(rec.supervisor_id)));if(rec.resolucao)card.append(e('p','cap-note','Resultado: '+rec.resolucao))}
-  await detail(card,row,env,async()=>{await refreshMetrics();await load(page,{keep:true})},rec?.id||null);
+  await detail(card,row,env,async()=>{await refreshMetrics();await load(page,{keep:true})},historyOnly?null:rec?.id||null,historyOnly);
  }
  async function load(target=0,{keep=false,clear=false,edge=null}={}){
   if(target<0||!alive())return;
@@ -180,14 +182,14 @@ async function queue(body,env){
    if(keep&&selected){const i=items.findIndex(x=>keyOf(x)===keyOf(selected));if(i>=0)await openItem(items[i],i,{focus:hiddenList});else resetSelection();}
   }catch{if(!alive()||token!==request)return;loading=false;list.replaceChildren(msg('Não foi possível consultar a fila.'),btn('Tentar novamente','secondary',()=>load(target,{keep,clear,edge})));nav()}
  }
- function updateStatus(){const subset={novas:['nova_captacao','aguardando_contato'],aguardando:['aguardando_contato','em_contato','sem_retorno'],retornos:['aguardando_contato','em_contato','sem_retorno'],agendados:['agendado','reagendado'],confirmadas:['confirmado'],recuperacao:['sem_interesse','nao_compareceu','contato_invalido'],arquivadas:['encerrado']}[stage]||[];status.input.replaceChildren();for(const [v,t] of [['','Todos desta fila'],...subset.map(k=>[k,STATUS[k]])]){const o=e('option','',t);o.value=v;status.input.append(o)}status.input.value=''}
+ function updateStatus(){const subset={novas:['nova_captacao','aguardando_contato'],aguardando:['aguardando_contato','em_contato','sem_retorno'],retornos:['aguardando_contato','em_contato','sem_retorno'],agendados:['agendado','reagendado'],confirmadas:['confirmado'],comparecimentos:['compareceu'],recuperacao:['sem_interesse','nao_compareceu','contato_invalido'],arquivadas:['encerrado']}[stage]||[];status.input.replaceChildren();for(const [v,t] of [['','Todos desta fila'],...subset.map(k=>[k,STATUS[k]])]){const o=e('option','',t);o.value=v;status.input.append(o)}status.input.value=''}
  function applyStage(v){stage=v;env.setStage(v);updateStatus();search.input.value='';captador.input.value='';resp.input.value='';local.input.value='';inicio.input.value='';fim.input.value='';sort.input.value='antigos';applied=makeFilter();resetSelection();refreshMetrics();return load(0)}
  const metricButtons=STAGES.map(([key,label])=>{const count=e('strong','','—');const b=btn('','ag-kpi',()=>applyStage(key));b.setAttribute('aria-label','Abrir '+label);b.append(e('span','',label),count);metrics.append(b);return {key,count,b}});
  async function refreshMetrics(){
   const id=++metricRequest;
   metricButtons.forEach(({b,key})=>{b.className='ag-kpi'+(stage===key?' ag-kpi-active':'');b.setAttribute('aria-pressed',String(stage===key))});
   const all=await Promise.all(metricButtons.map(async item=>{try{
-   const params=queueParams({stage:item.key,unit:state.unit});delete params.limit;delete params.offset;delete params.order;params.select=['agendados','confirmadas'].includes(item.key)?'id,agendamentos!agendamentos_captacao_id_fkey!inner(id)':'id';
+   const params=queueParams({stage:item.key,unit:state.unit});delete params.limit;delete params.offset;delete params.order;params.select=['agendados','confirmadas','comparecimentos'].includes(item.key)?'id,agendamentos!agendamentos_captacao_id_fkey!inner(id)':'id';
    return await api.count('captacoes',params)
   }catch{return null}}));
   if(alive()&&id===metricRequest)metricButtons.forEach(({count},i)=>{count.textContent=all[i]===null?'—':String(all[i])});
@@ -196,35 +198,36 @@ async function queue(body,env){
  form.addEventListener('submit',ev=>{ev.preventDefault();applied=makeFilter();resetSelection();load(0);refreshMetrics()});
  updateStatus();refreshMetrics();await load();
 }
-function record(row,env,rec,appt){
+function record(row,env,rec,appt,historyOnly=false){
  const card=e('article','cap-record ag-record');
  const who=row.pessoa,years=age(who.data_nascimento);
- card.append(add(e('div','cap-record-head'),add(e('div'),e('h3','',who.nome_completo),e('p','muted',[years===null?'Idade não informada':years+' anos',localName(row)].filter(Boolean).join(' · '))),rec?pill(rec.status,true):pill(appt?.status||row.status)));
+ card.append(add(e('div','cap-record-head'),add(e('div'),e('h3','',who.nome_completo),e('p','muted',[years===null?'Idade não informada':years+' anos',localName(row)].filter(Boolean).join(' · '))),historyOnly?pill('compareceu'):rec?pill(rec.status,true):pill(appt?.status||row.status)));
  card.append(e('p','cap-help','Captação: '+fmt(row.data_captacao)+' · Captador: '+env.personName(row.captador_id)),e('p','cap-help','Responsável pelo contato: '+env.personName(row.responsavel_contato_id)));
  if(appt)card.append(e('p','cap-scheduled','Visita: '+fmt(appt.data_hora_agendamento)+' · '+appt.duracao_minutos+' min'+(appt.profissional_id?' · '+env.personName(appt.profissional_id):'')));
- if(row.proximo_contato)card.append(e('p','ag-due'+(new Date(row.proximo_contato)<=new Date()?' ag-overdue':''),'Próximo contato: '+fmt(row.proximo_contato)));
+ if(historyOnly&&appt)card.append(e('p','cap-scheduled','Chegada registrada: '+fmt(appt.data_hora_comparecimento)));
+ if(!historyOnly&&row.proximo_contato)card.append(e('p','ag-due'+(new Date(row.proximo_contato)<=new Date()?' ag-overdue':''),'Próximo contato: '+fmt(row.proximo_contato)));
  return card;
 }
-async function detail(card,row,env,reload,recoveryId=null){
+async function detail(card,row,env,reload,recoveryId=null,historyOnly=false){
  const already=card.querySelector('.ag-detail');if(already){already.remove();return}
  const {c,reasons,personName}=env,box=e('section','ag-detail');card.append(box);box.append(e('p','empty','Consultando atendimento…'));
  let data=row,contact,events=[],contacts=[],reservationOK=true;
- if(stageOf(row)==='novas'&&can(c,'contatos.cadastrar')){try{const lease=await api.rpc('agenda_acao',{p_captacao:row.id,p_acao:'reservar',p_dados:{}});reservationOK=!!lease?.ok;if(!box.isConnected){if(reservationOK)api.rpc('agenda_acao',{p_captacao:row.id,p_acao:'liberar_reserva',p_dados:{}}).catch(()=>{});return}}catch{reservationOK=false}}
+ if(!historyOnly&&stageOf(row)==='novas'&&can(c,'contatos.cadastrar')){try{const lease=await api.rpc('agenda_acao',{p_captacao:row.id,p_acao:'reservar',p_dados:{}});reservationOK=!!lease?.ok;if(!box.isConnected){if(reservationOK)api.rpc('agenda_acao',{p_captacao:row.id,p_acao:'liberar_reserva',p_dados:{}}).catch(()=>{});return}}catch{reservationOK=false}}
  try{
   const [fresh,ct,ev,ctHistory]=await Promise.all([
    api.rows('captacoes',{select:selection,id:'eq.'+row.id,limit:'1'}),
-   can(c,'contatos.visualizar')?api.rpc('agenda_contato',{p_captacao:row.id}).catch(()=>null):null,
+   !historyOnly&&can(c,'contatos.visualizar')?api.rpc('agenda_contato',{p_captacao:row.id}).catch(()=>null):null,
    api.rows('agenda_eventos',{select:'id,tipo,descricao,usuario_id,created_at',captacao_id:'eq.'+row.id,order:'created_at.desc,id.desc',limit:'100'}),
    can(c,'contatos.visualizar')?api.rows('contatos',{select:'id,data_contato,canal,resultado,observacoes,proximo_contato,usuario_id,etapa_agenda,motivo_agenda_id',captacao_id:'eq.'+row.id,order:'data_contato.desc',limit:'100'}):[]
   ]);
   if(!box.isConnected)return;if(!fresh[0]?.pessoa)throw Error();data=fresh[0];contact=ct;events=ev;contacts=ctHistory;
  }catch{if(box.isConnected)box.replaceChildren(msg('Não foi possível abrir o histórico.'));return}
- const stage=stageOf(data),rec=activeRec(data),appt=currentAppointment(data),owned=rec&&rec.status!=='pendente'&&rec.supervisor_id===c.profile.id&&supervisor(c),canWork=can(c,'contatos.cadastrar')&&reservationOK&&(stage==='recuperacao'?owned:!['aguardando','retornos'].includes(stage)||supervisor(c)||!data.responsavel_contato_id||data.responsavel_contato_id===c.profile.id),finished=['compareceu','encerrado','contratado','convertido_em_talento'].includes(data.status);
+ const stage=historyOnly?'comparecimentos':stageOf(data),rec=historyOnly?null:activeRec(data),appt=historyOnly?attendedAppointment(data):currentAppointment(data),owned=rec&&rec.status!=='pendente'&&rec.supervisor_id===c.profile.id&&supervisor(c),canWork=can(c,'contatos.cadastrar')&&reservationOK&&(stage==='recuperacao'?owned:!['aguardando','retornos'].includes(stage)||supervisor(c)||!data.responsavel_contato_id||data.responsavel_contato_id===c.profile.id),finished=historyOnly||['compareceu','encerrado','contratado','convertido_em_talento'].includes(data.status);
  const feedbackNode=msg('');feedbackNode.hidden=true;box.replaceChildren(feedbackNode);if(!reservationOK)box.append(e('p','notice','Esta captação está reservada a outro atendimento ou a reserva não pôde ser confirmada. Atualize a fila antes de contatar.'));
  const guidance=(data.recuperacoes||[]).filter(r=>r.status==='devolvida'&&r.resolucao).sort((a,b)=>String(b.resolved_at||'').localeCompare(String(a.resolved_at||'')))[0];if(stage==='retornos'&&guidance)box.append(add(e('div','ag-guidance'),e('strong','','Orientação da gestão'),e('p','cap-note',guidance.resolucao)));
  if(card.className.includes('ag-selected-record')){
   const selectedRec=recoveryId?(data.recuperacoes||[]).find(r=>r.id===recoveryId):rec;
-  const freshCard=record(data,env,selectedRec,appt);
+  const freshCard=record(data,env,selectedRec,appt,historyOnly);
   if(selectedRec&&selectedRec!==rec){freshCard.append(e('p','ag-recovery-reason','Motivo: '+(reasons.find(y=>y.id===selectedRec.motivo_id)?.nome||'Registrado')+' — '+selectedRec.justificativa),e('p','cap-help','Encaminhado por '+personName(selectedRec.encaminhado_por_id)+' · Supervisor: '+personName(selectedRec.supervisor_id)));if(selectedRec.resolucao)freshCard.append(e('p','cap-note','Resultado: '+selectedRec.resolucao))}
   card.replaceChildren(...freshCard.children,box);
  }
@@ -250,7 +253,7 @@ async function detail(card,row,env,reload,recoveryId=null){
   const form=add(e('div','ag-whatsapp'),add(e('div','ag-wa-header'),add(e('div'),e('strong','','WhatsApp'),tel),btn('Copiar número','secondary ag-compact-btn',()=>copy(contact.telefone))),...(contact.menor?[e('p','cap-help','Contato com responsável legal.')]:[]),go,edit,copyState);
   box.append(form);
  }else if(!finished&&can(c,'contatos.visualizar'))box.append(e('p','notice',rec&&!owned?'Caso encaminhado: o contato fica reservado ao supervisor designado.':'Contato indisponível ou bloqueado. Não faça nova abordagem sem validar o cadastro.'));
- box.append(actions);
+ if(!historyOnly)box.append(actions);
  const channelField=()=>field('Canal',{options:[['whatsapp','WhatsApp'],['telefone','Telefone'],['email','E-mail']],value:'whatsapp'});
  const dateField=()=>field('Data e horário do retorno',{type:'datetime-local',required:true});
  const ownerField=()=>field('Responsável',{options:[['','Selecionar'],...env.team.map(x=>[x.id,x.nome_completo])],value:data.responsavel_contato_id||rec?.encaminhado_por_id||'',required:true});
@@ -294,7 +297,7 @@ async function detail(card,row,env,reload,recoveryId=null){
  if(events.length)for(const ev of events)history.append(add(e('div','ag-event'),e('strong','',fmt(ev.created_at)+' · '+personName(ev.usuario_id)),e('p','cap-note',ev.descricao)));
  else history.append(e('p','muted','Nenhuma ação de agendamento registrada.'));
  if(contacts.length){const d=e('details','ag-log');d.append(e('summary','','Tentativas de contato ('+contacts.length+')'));for(const ct of contacts)d.append(add(e('div','ag-event'),e('strong','',fmt(ct.data_contato)+' · '+personName(ct.usuario_id)),e('p','cap-note',ct.canal+' · '+({nao_respondeu:'Aguardando resposta',respondeu:'Respondeu',solicitou_retorno:'Solicitou retorno',demonstrou_interesse:'Demonstrou interesse',agendou:'Agendou',recusou:'Recusou',numero_invalido:'Telefone incorreto'})[ct.resultado]+(ct.observacoes?' — '+ct.observacoes:'')),...(ct.proximo_contato?[e('p','cap-help','Retorno: '+fmt(ct.proximo_contato))]:[])));history.append(d)}
- const appointments=e('details','ag-log');appointments.append(e('summary','','Histórico de horários ('+(data.agendamentos||[]).length+')'));for(const a of (data.agendamentos||[]).slice().sort((x,y)=>y.created_at.localeCompare(x.created_at)))appointments.append(add(e('div','ag-event'),e('strong','',fmt(a.data_hora_agendamento)),pill(a.status),...(a.motivo_cancelamento?[e('p','cap-note',a.motivo_cancelamento)]:[])));history.append(appointments);box.append(history);
+ const appointments=e('details','ag-log');appointments.append(e('summary','','Histórico de horários ('+(data.agendamentos||[]).length+')'));for(const a of (data.agendamentos||[]).slice().sort((x,y)=>y.created_at.localeCompare(x.created_at)))appointments.append(add(e('div','ag-event'),e('strong','',fmt(a.data_hora_agendamento)),pill(a.status),...(a.data_hora_comparecimento?[e('p','cap-help','Chegada registrada: '+fmt(a.data_hora_comparecimento))]:[]),...(a.motivo_cancelamento?[e('p','cap-note',a.motivo_cancelamento)]:[])));history.append(appointments);box.append(history);
 }
 async function calendar(body,env){
  const p=panel('Calendário de visitas');body.append(p);

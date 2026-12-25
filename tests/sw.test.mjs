@@ -11,9 +11,9 @@ const self={registration:{scope},addEventListener:(n,h)=>handlers[n]=h,skipWaiti
 const fetch=async(req,opts)=>{fetches.push([req.url,opts.cache]);if(offline)throw Error('offline');return new Response('fresh');};
 runInNewContext(code,{URL,Request,Response,fetch,caches,self});
 async function handle(type){let promise;handlers[type]({waitUntil:p=>promise=p});await promise;}
-await handle('install');assert(installAssets.some(r=>r.url.endsWith('agendamentos.js?v=0.7.1')));assert(installAssets.some(r=>r.url.endsWith('captacao.js?v=0.6.3')&&r.cache==='reload'));
-assert(installAssets.some(r=>r.url.endsWith('negociacao.js?v=0.7.1')));assert(installAssets.some(r=>r.url.endsWith('recepcao.js?v=0.7.1')));assert(installAssets.some(r=>r.url.endsWith('gestao.js?v=0.6.4')));
-assert(installAssets.some(r=>r.url.endsWith('app.js?v=0.7.1')));assert(installAssets.some(r=>r.url.endsWith('styles.css?v=0.7.1')));await handle('activate');assert(cached.has('deleted:one-shell-0.2.3'));assert(!cached.has('deleted:other-cache'));
+await handle('install');assert(installAssets.some(r=>r.url.endsWith('agendamentos.js?v=0.7.2')));assert(installAssets.some(r=>r.url.endsWith('captacao.js?v=0.6.3')&&r.cache==='reload'));
+assert(installAssets.some(r=>r.url.endsWith('negociacao.js?v=0.7.2')));assert(installAssets.some(r=>r.url.endsWith('recepcao.js?v=0.7.2')));assert(installAssets.some(r=>r.url.endsWith('gestao.js?v=0.6.4')));
+assert(installAssets.some(r=>r.url.endsWith('app.js?v=0.7.2')));assert(installAssets.some(r=>r.url.endsWith('styles.css?v=0.7.2')));await handle('activate');assert(cached.has('deleted:one-shell-0.2.3'));assert(!cached.has('deleted:other-cache'));
 async function request(url,mode='cors',method='GET'){let p;handlers.fetch({request:{url,mode,method},respondWith:r=>p=r});return p&&await p;}
 const home=await request(scope+'?v=0.6.3','navigate');assert.equal(await home.text(),'fresh');assert.equal(fetches.at(-1)[1],'no-cache');
 const js=scope+'captacao.js?v=0.6.3';assert.equal(await (await request(js)).text(),'fresh');assert(cached.has(js));

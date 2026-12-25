@@ -32,3 +32,7 @@ assert.throws(()=>queueParams({unit:'unidade',stage:'todos'}),/Fila inválida/);
 
 assert.equal(queueParams({unit:'unidade',stage:'agendados'})['agendamentos.status'],'eq.agendado');
 assert.equal(queueParams({unit:'unidade',stage:'confirmadas'}).agenda_fila,'eq.agendados');
+
+const attended=queueParams({unit:'unidade',stage:'comparecimentos',filter:'compareceu'});
+assert.equal(attended['agendamentos.status'],'eq.compareceu');assert(!('agenda_fila' in attended));assert(!('status' in attended));assert.match(attended.select,/agendamentos_captacao_id_fkey!inner/);assert.match(attended.select,/data_hora_comparecimento/);assert.equal(attended.unidade_id,'eq.unidade');
+console.log('PASS: histórico de comparecimentos independente da etapa posterior.');

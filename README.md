@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.7.1 (Agendamentos — carteiras e recuperação).
+Sistema interno de gestão, versão 0.7.2 (Agendamentos — carteiras e recuperação).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -107,3 +107,6 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 - Agendados: apenas visitas com status agendado (sem confirmação). Presenças confirmadas: visitas com status confirmado, com registro de chegada disponível na fila e nas permissões de recepção. Recepção não registra chegada de visita marcada antes da confirmação; chegadas avulsas e fichas de quem já compareceu permanecem.
 - Perfis com permissão de recuperação podem assumir/resolver os próprios casos, inclusive se inicialmente encaminhados ao superior. A designação e as permissões dos demais funcionários continuam valendo.
 - Banco: aplicar `db/05-confirmacoes-supervisao.sql` antes de publicar. Teste transacional em `db/05-teste-confirmacoes-supervisao.sql`.
+
+### Ajuste v0.7.2
+- Comparecimentos: fila de consulta após Presenças confirmadas, baseada no registro de chegada do agendamento, inclusive após a recepção/negociação. Exibe o horário efetivo de chegada e histórico, sem ações de contato ou alteração. Nenhuma migração adicional é necessária.
