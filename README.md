@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.6.3 (Etapa 04 — Captação no computador).
+Sistema interno de gestão, versão 0.6.4 (Login e primeira senha).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -42,7 +42,7 @@ Teste de autenticação isolado (respostas simuladas): `node tests/auth.test.mjs
 
 ## Gestão APP (etapa 12)
 - Cadastro e edição de funcionários, com login técnico imutável, senha inicial, cargo, contato, data de início, superior, unidades, múltiplos perfis, foto opcional e observações. O próprio administrador não pode alterar seu acesso, e alterações de contas são atômicas. Desativação preserva registros; as políticas existentes exigem usuário ativo.
-- Criação e redefinição de senha são feitas pela Edge Function `one-usuarios`, validando a identidade e a permissão de administrador. O navegador usa somente a chave publicável. Não é possível consultar a senha atual. Entregue a senha inicial por canal privado e recomende a troca em Minha conta.
+- Criação e redefinição de senha são feitas pela Edge Function `one-usuarios`, validando a identidade e a permissão de administrador. O navegador usa somente a chave publicável. Não é possível consultar a senha atual. Senha com no mínimo seis caracteres; números ou letras, sem composição obrigatória. Entregue a senha temporária por canal privado. Criação e redefinição marcam a conta para troca obrigatória; a tela de primeiro acesso exige senha atual, senha diferente e confirmação. O banco bloqueia permissões operacionais enquanto a troca não for concluída. Depois da troca, o usuário entra com sua senha pessoal.
 - Perfis Supervisor e Administrativo adicionados aos anteriores; as permissões são a união dos perfis ativos atribuídos. Mantêm-se as restrições de perfil e unidade já existentes. A versão 0.4.1 acrescenta ajustes individuais, personalização de escopo e atribuição automática ao superior.
 - Configurações: consulta do fuso e acesso ao controle de agenda existente. Histórico: consulta das atividades autorizadas com usuário, data e operação. Alterações de cadastro são auditadas pelos gatilhos já existentes; redefinição de senha registra somente o evento, não o segredo.
 - Banco: `db/12-gestao.sql`. Edge Function: `supabase/functions/one-usuarios/index.ts` (verificação explícita de identidade e autorização no código; configuração de deploy verify_jwt=false). Deploy da função antes de publicar a interface. Os cadastros públicos de Auth devem permanecer desativados.

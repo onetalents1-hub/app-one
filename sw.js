@@ -1,7 +1,7 @@
-const VERSION='0.6.3';
+const VERSION='0.6.4';
 const CACHE='one-shell-'+VERSION;
 const versioned=path=>path+'?v='+VERSION;
-const ASSETS=['./','index.html',...['styles.css','app.js','captacao.js'].map(versioned),'gestao.js?v=0.6.1',...['recepcao.js','negociacao.js'].map(p=>p+'?v=0.5.0'),...['auth.js','agendamentos.js','config.js','captacao.js'].map(p=>p+'?v=0.4.1'),'ficha-form.js?v=0.4.2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const ASSETS=['./','index.html',versioned('app.js'),'styles.css?v=0.6.3','captacao.js?v=0.6.3','gestao.js?v=0.6.4',...['recepcao.js','negociacao.js'].map(p=>p+'?v=0.5.0'),...['auth.js','agendamentos.js','config.js','captacao.js'].map(p=>p+'?v=0.4.1'),'ficha-form.js?v=0.4.2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 const allowed=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).href));
 const home=new URL('./',self.registration.scope).href;
 const index=new URL('index.html',self.registration.scope).href;

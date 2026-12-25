@@ -120,8 +120,8 @@ export async function renderGestao(root,c,navigate){
    ativo:pick('Situação',[['true','Ativo'],['false','Inativo']],u?.ativo===false?'false':'true')
   };
   let secret,confirm;
-  if(!u){secret=field('Senha inicial *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'});confirm=field('Confirmar senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'});}
-  grid.append(...Object.values(fields).map(x=>x.wrap));if(secret)grid.append(secret.wrap,confirm.wrap);
+  if(!u){secret=field('Senha inicial *','password','',true,{minLength:6,maxLength:72,autocomplete:'new-password'});confirm=field('Confirmar senha *','password','',true,{minLength:6,maxLength:72,autocomplete:'new-password'});}
+  grid.append(...Object.values(fields).map(x=>x.wrap));if(secret)grid.append(secret.wrap,confirm.wrap,e('p','muted','Mínimo de 6 caracteres. O funcionário deverá escolher uma senha pessoal no primeiro acesso.'));
   const observations=field('Observações','textarea',u?.observacoes,false,{maxLength:4000,rows:3});
   const roleSet=new Set(u?memberships(u):[]);
   const oldUnits=u?dataset.members.filter(x=>x.usuario_id===u.id):[];
@@ -173,8 +173,8 @@ export async function renderGestao(root,c,navigate){
   });
  }
  function passwordForm(u){
-  const current=++generation,p=panel('Redefinir senha'),form=e('form','mg-form'),a=field('Nova senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'}),b=field('Confirmar nova senha *','password','',true,{minLength:12,maxLength:72,autocomplete:'new-password'}),msg=e('div','message'),save=e('button','primary','Redefinir senha');msg.hidden=true;msg.role='status';save.type='submit';
-  form.append(e('p','',u.nome_completo+' · '+u.email.split('@')[0]),e('p','muted','A senha atual não será exibida. Transmita a nova senha em particular e peça a troca em Minha conta.'),a.wrap,b.wrap,msg,add(e('div','actions'),save,btn('Cancelar','secondary',()=>draw())));
+  const current=++generation,p=panel('Redefinir senha'),form=e('form','mg-form'),a=field('Nova senha *','password','',true,{minLength:6,maxLength:72,autocomplete:'new-password'}),b=field('Confirmar nova senha *','password','',true,{minLength:6,maxLength:72,autocomplete:'new-password'}),msg=e('div','message'),save=e('button','primary','Redefinir senha');msg.hidden=true;msg.role='status';save.type='submit';
+  form.append(e('p','',u.nome_completo+' · '+u.email.split('@')[0]),e('p','muted','Defina uma senha temporária com pelo menos 6 caracteres e entregue-a em particular. A troca será obrigatória no próximo acesso.'),a.wrap,b.wrap,msg,add(e('div','actions'),save,btn('Cancelar','secondary',()=>draw())));
   p.append(form);body.replaceChildren(p);form.addEventListener('submit',async ev=>{ev.preventDefault();msg.hidden=false;if(a.input.value!==b.input.value){msg.textContent='As senhas não coincidem.';return}save.disabled=true;try{const result=await api.manageUser({acao:'senha',id:u.id,senha:a.input.value});a.input.value=b.input.value='';if(c.active()&&current===generation)draw(result.aviso||'Senha redefinida.')}catch(err){msg.textContent=err.message}finally{save.disabled=false}});
  }
  async function profiles(current){

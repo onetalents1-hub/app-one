@@ -6,6 +6,7 @@ const url=Deno.env.get('SUPABASE_URL')!;
 const secret=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const key=Deno.env.get('SUPABASE_ANON_KEY')!;
 const validId=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const validPassword=(v:unknown)=>typeof v==='string'&&v.length>=6&&new TextEncoder().encode(v).length<=72;
 Deno.serve(async(req)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return reply({erro:'Método inválido.'},405);
@@ -20,14 +21,31 @@ Deno.serve(async(req)=>{
   const actor=await actorRes.json();
   const raw=await req.text(); if(raw.length>220000)return reply({erro:'Dados muito grandes.'},413);
   const body=JSON.parse(raw);
+  if(body.acao==='trocar_senha_inicial'){
+   // Only the authenticated account may complete its own mandatory password change.
+   if(actor.app_metadata?.one_password_pending!==true||!validId(actor.id))return reply({erro:'Nenhuma troca obrigatória pendente. Entre novamente.'},400);
+   if(!validPassword(body.senha))return reply({erro:'A senha precisa ter pelo menos 6 caracteres (máximo de 72 bytes).'},400);
+   if(typeof body.senha_atual!=='string'||!body.senha_atual||body.senha_atual===body.senha)return reply({erro:'Informe a senha temporária e escolha uma senha diferente.'},400);
+   const active=await fetch(url+'/rest/v1/usuarios?select=id&id=eq.'+actor.id+'&ativo=eq.true',{headers:adminHeaders});
+   if(!active.ok||(await active.json()).length!==1)return reply({erro:'Conta sem acesso ativo. Procure o administrador.'},403);
+   const proof=await fetch(url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email:actor.email,password:body.senha_atual})});
+   if(!proof.ok)return reply({erro:proof.status===429?'Muitas tentativas. Aguarde e tente novamente.':'Senha temporária incorreta.'},proof.status===429?429:400);
+   const verified=await proof.json();
+   if(verified.user?.id!==actor.id||verified.user?.app_metadata?.one_password_pending!==true||!verified.access_token)return reply({erro:'Sessão precisa ser validada novamente.'},403);
+   // Close the additional verification session. Never log either password or token.
+   await fetch(url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+verified.access_token}}).catch(()=>{});
+   const changed=await fetch(url+'/auth/v1/admin/users/'+actor.id,{method:'PUT',headers:adminHeaders,body:JSON.stringify({password:body.senha,app_metadata:{one_password_pending:false}})});
+   if(!changed.ok)return reply({erro:'Não foi possível definir a nova senha. Confira as regras ou procure o administrador.'},400);
+   return reply({id:actor.id});
+  }
   if(!['criar','senha'].includes(body.acao))return reply({erro:'Operação inválida.'},400);
   const allowed=await rpc('one_gestao_autorizada',{p_acao:body.acao==='criar'?'criar':'editar'});
   if(!allowed.ok||await allowed.json()!==true)return reply({erro:'Acesso restrito à administração.'},403);
-  if(typeof body.senha!=='string'||body.senha.length<12||body.senha.length>72)return reply({erro:'A senha deve ter de 12 a 72 caracteres.'},400);
+  if(!validPassword(body.senha))return reply({erro:'A senha precisa ter pelo menos 6 caracteres (máximo de 72 bytes).'},400);
   if(body.acao==='criar'){
    const username=typeof body.login==='string'?body.login.trim().toLowerCase():'';
    if(!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(username)||!body.dados||typeof body.dados!=='object')return reply({erro:'Nome de usuário ou cadastro inválido.'},400);
-   const created=await fetch(url+'/auth/v1/admin/users',{method:'POST',headers:adminHeaders,body:JSON.stringify({email:username+'@app-one.invalid',password:body.senha,email_confirm:true})});
+   const created=await fetch(url+'/auth/v1/admin/users',{method:'POST',headers:adminHeaders,body:JSON.stringify({email:username+'@app-one.invalid',password:body.senha,email_confirm:true,app_metadata:{one_password_pending:true}})});
    if(!created.ok)return reply({erro:'Não foi possível criar a conta. Confira se o usuário já existe e se a senha atende às regras.'},400);
    const newUser=await created.json();
    if(!validId(newUser.id))return reply({erro:'Resposta inesperada ao criar a conta. Procure o administrador.'},502);
@@ -45,7 +63,7 @@ Deno.serve(async(req)=>{
   if(!validId(body.id)||body.id===actor.id)return reply({erro:'Para alterar sua própria senha, use Minha conta.'},400);
   const target=await fetch(url+'/rest/v1/usuarios?select=id&id=eq.'+body.id,{headers:userHeaders});
   if(!target.ok||(await target.json()).length!==1)return reply({erro:'Usuário não localizado.'},404);
-  const changed=await fetch(url+'/auth/v1/admin/users/'+body.id,{method:'PUT',headers:adminHeaders,body:JSON.stringify({password:body.senha})});
+  const changed=await fetch(url+'/auth/v1/admin/users/'+body.id,{method:'PUT',headers:adminHeaders,body:JSON.stringify({password:body.senha,app_metadata:{one_password_pending:true}})});
   if(!changed.ok)return reply({erro:'Não foi possível redefinir a senha.'},400);
   const audit=await rpc('one_gestao_registrar_senha',{p_usuario:body.id});
   return reply({id:body.id,...(!audit.ok?{aviso:'Senha redefinida, mas o registro de auditoria não pôde ser gravado.'}:{})});
