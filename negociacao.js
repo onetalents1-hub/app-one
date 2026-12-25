@@ -62,12 +62,15 @@ export async function renderNegociacao(root,ctx){
     card.append(el('p','cap-help','Chegada: '+fmt(v.chegada)+(v.proximo_contato?' · Retorno: '+fmt(v.proximo_contato):'')+(v.total_aceito!=null?' · Valor aceito: '+money(v.total_aceito):'')));
     const details=el('div','ag-detail');details.hidden=focus!==v.id;
     card.append(button(focus===v.id?'Fechar detalhes':'Abrir atendimento','secondary',()=>{focus=focus===v.id?null:v.id;draw()}),details);list.append(card);
-    if(focus===v.id)detail(details,v,activeCatalog);
+    if(focus===v.id)renderCommercialDetail(details,v,activeCatalog,{ctx,rpc,live,onSaved:async id=>{focus=id;await load('Registro salvo.')}});
    }
   }
   search.node.addEventListener('input',()=>{query=search.node.value;draw()});st.node.addEventListener('change',()=>{filter=st.node.value;draw()});prof.node.addEventListener('change',()=>{personFilter=prof.node.value;drawMetrics();draw()});draw();
  }
- async function detail(host,summary,catalog){
+ await load();
+}
+
+export async function renderCommercialDetail(host,summary,catalog,{ctx,rpc,live,onSaved,saveMeasures}){
   host.append(msg('Carregando ficha e negociação…'));
   let v;try{v=await rpc('detalhe',summary.id)}catch(e){if(host.isConnected)host.replaceChildren(msg(e.message));return}
   if(!host.isConnected||!live())return;host.replaceChildren();
@@ -77,7 +80,7 @@ export async function renderNegociacao(root,ctx){
    if(form.dataset.busy)return;form.dataset.busy='1';
    const all=[...form.querySelectorAll('button,input,textarea,select')].map(n=>[n,n.disabled]);for(const [n] of all)n.disabled=true;
    const n=msg('Salvando…');form.append(n);
-   try{const r=await rpc(acao,v.id,dados);if(!r?.ok)throw Error('Não foi possível salvar.');if(live()){focus=v.id;await load('Registro salvo.')}}catch(e){if(form.isConnected)n.textContent=e.message||'Falha ao salvar.'}finally{delete form.dataset.busy;for(const [node,disabled] of all)node.disabled=disabled}
+   try{const r=await rpc(acao,v.id,dados);if(!r?.ok)throw Error('Não foi possível salvar.');if(live())await onSaved(v.id);}catch(e){if(form.isConnected)n.textContent=e.message||'Falha ao salvar.'}finally{delete form.dataset.busy;for(const [node,disabled] of all)node.disabled=disabled}
   }
   host.append(el('p','cap-help','Captação: '+(v.local||'—')+' · Captador: '+(v.captador||'—')+' · Agendamento: '+fmt(v.horario)));
   if(v.bloqueado)host.append(msg('Contato indisponível ou bloqueado. Não realizar nova abordagem.'));
@@ -125,14 +128,19 @@ export async function renderNegociacao(root,ctx){
     form.addEventListener('submit',ev=>{ev.preventDefault();const r=result.node.value;if(!confirm(r==='fechado'?'Confirmar fechamento comercial? O contrato ainda deverá ser formalizado.':'Registrar este resultado no histórico?'))return;save(form,'resultado',{resultado:r,justificativa:why.node.value,proximo_contato:next.wrap.hidden?null:next.node.value+'-03:00',proposta_id:accepted.wrap.hidden?null:accepted.node.value,responsavel_presente:guardian.node.checked})});
     host.append(add(panel('Resultado e continuidade'),form));
    }
-   if(v.status==='fechado')host.append(msg('Fechamento registrado. Encaminhamento para o módulo de contratos; nenhum contrato foi emitido.',true));
+   if(v.status==='fechado'){
+    host.append(msg('Fechamento registrado. Encaminhamento para o módulo de contratos; nenhum contrato foi emitido.',true));
+    if(saveMeasures&&((own&&can(ctx,'negociacao.editar'))||(assigned&&supervisor))){
+     const pf=formFields(v.produtor||{},false,true,false),f=el('form','rec-form'),b=el('button','primary','Salvar medidas opcionais');b.type='submit';
+     f.append(pf.container,b);f.addEventListener('submit',async ev=>{ev.preventDefault();if(b.disabled)return;b.disabled=true;try{await saveMeasures(v.id,pf.values());if(live())await onSaved(v.id)}catch(e){f.append(msg(e.message||'Não foi possível salvar.'))}finally{b.disabled=false}});
+     host.append(add(el('details','rec-history'),el('summary','','Complementar medidas após fechamento (opcional)'),f));
+    }
+   }
    const history=add(el('details','rec-history'),el('summary','','Histórico da negociação'));
    for(const ev of v.eventos||[])history.append(el('p','cap-help',fmt(ev.momento)+' · '+ev.ator+' · '+(actions[ev.acao]||ev.acao)+(ev.detalhe?' · '+ev.detalhe:'')));
    host.append(history);
   }
  }
- await load();
-}
 
 function proposalForm(catalog,save){
  const p=panel('Nova proposta'),form=el('form','rec-form'),items=el('div','cap-records');

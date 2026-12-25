@@ -1,6 +1,6 @@
 # APP ONE — ONE Talents Agency
 
-Sistema interno de gestão, versão 0.7.3 (Agendamentos — carteiras e recuperação).
+Sistema interno de gestão, versão 0.8.0 (Atendimento unificado).
 
 ## Implantação
 - Site estático: GitHub Pages, branch `main`, pasta raiz.
@@ -113,3 +113,7 @@ A tela mobile mostra apenas pessoas captadas, agendadas, compareceram, fechament
 
 ### Ajuste v0.7.3
 - Cores da fila de atendimento em quatro pares: cinza para novas/aguardando, amarelo para retornos/agendados, verde para confirmadas/comparecimentos e vermelho para recuperação/arquivadas. Sem alteração de regras ou banco de dados.
+
+### Atendimento unificado v0.8.0
+- A chegada de Agendamentos entra na fila Aguardando atendimento, sem duplicação de presença. Ficha digital ou preenchimento interno, validação, atendimento pelo profissional elegível, negociação, retorno, recuperação e fechamento na mesma tela.
+- Cinco filas, filtros no final, unidade no cabeçalho. Medidas opcionais também após fechamento. O contrato continua separado. Os históricos anteriores são preservados.

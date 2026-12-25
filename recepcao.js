@@ -62,15 +62,23 @@ export async function renderRecepcao(root,ctx,navigate){
      if(v.status==='agendado')card.append(el('p','notice','Aguardando confirmação de presença em Agendamentos.'));
     }else{
      const b=button(expanded===id?'Fechar ficha':'Abrir ficha','secondary',()=>{expanded=expanded===id?null:id;showList()});card.append(b);
-     if(expanded===id)detail(card,v);
+     if(expanded===id)renderReceiptDetail(card,v,{ctx,edit,team,run,navigate:(r,id)=>navigate(r,id,unit)});
     }
     list.append(card);
    }
   }
-  function detail(card,v){
+
+  search.node.addEventListener('input',showList);status.node.addEventListener('change',showList);showList();
+ }
+ await load();
+}
+
+
+export function renderReceiptDetail(card,v,{ctx,edit,team,run,navigate,unified=false,assume}){
    const box=el('section','ag-detail');card.append(box);
-   box.append(el('p','cap-help','Nascimento: '+v.nascimento.split('-').reverse().join('/')+' · Telefone cadastrado: '+v.telefone+' · Recepção: '+v.recepcionista));
-   const stage=v.status, canEdit=edit&&['recepcionado','preenchendo_ficha','ficha_recebida'].includes(stage), own=v.profissional_id===ctx.profile.id,canEval=can(ctx,'atendimentos.editar')&&own&&stage==='em_atendimento';
+   box.append(el('p','cap-help','Nascimento: '+(v.nascimento||'').split('-').reverse().join('/')+' · Telefone cadastrado: '+(v.telefone||'—')+' · Recepção: '+v.recepcionista));
+   const stage=v.status, canEdit=!v.bloqueado&&edit&&['recepcionado','preenchendo_ficha','ficha_recebida'].includes(stage), own=v.profissional_id===ctx.profile.id,canEval=can(ctx,'atendimentos.editar')&&own&&stage==='em_atendimento';
+   if(unified&&stage==='aguardando_atendimento'&&assume)box.append(button('Assumir e iniciar atendimento','primary',()=>assume(box,v.id)));
    if(v.origem)box.append(el('p','muted','Preenchimento: '+(v.origem==='candidato'?'Candidato / responsável':'Recepção')));
    if(canEdit){
     const linkArea=el('div','rec-link'),displayLink=result=>{
@@ -91,7 +99,7 @@ export async function renderRecepcao(root,ctx,navigate){
     form.append(add(el('div','actions'),button('Salvar rascunho','secondary',()=>run(box,'rascunho',v.id,{ficha:ff.values()})),save));
     form.addEventListener('submit',ev=>{ev.preventDefault();if(ck&&!ck.checked){form.append(message('Confirme os dados do responsável antes de liberar.'));return}run(box,'validar',v.id,{ficha:ff.values(),responsavel_conferido:!!ck?.checked})});
    }
-   box.append(form);
+   if(unified&&!canEdit)box.append(add(el('details','rec-history'),el('summary','','Dados da ficha'),form));else box.append(form);
    if(edit&&['recepcionado','preenchendo_ficha','ficha_recebida','aguardando_atendimento'].includes(stage)){
     const desist=button('Registrar desistência na recepção','secondary',()=>{
      if(box.querySelector('.rec-desist'))return;
@@ -101,16 +109,19 @@ export async function renderRecepcao(root,ctx,navigate){
     });box.append(desist);
    }
    if(stage==='aguardando_atendimento'){
-    if(edit){const f=field('Encaminhar para',{options:[['','Selecione o profissional'],...team.map(t=>[t.id,t.nome])],value:v.profissional_id});box.append(add(el('div','filterbar'),f.wrap,button('Encaminhar','primary',()=>{if(!f.node.value){box.append(message('Selecione o profissional.'));return}run(box,'encaminhar',v.id,{profissional_id:f.node.value})})))}
-    if(own&&can(ctx,'negociacao.editar'))box.append(button('Abrir atendimento comercial','primary',()=>navigate('atendimento',v.id,unit)));
+    if(edit&&!unified){const f=field('Encaminhar para',{options:[['','Selecione o profissional'],...team.map(t=>[t.id,t.nome])],value:v.profissional_id});box.append(add(el('div','filterbar'),f.wrap,button('Encaminhar','primary',()=>{if(!f.node.value){box.append(message('Selecione o profissional.'));return}run(box,'encaminhar',v.id,{profissional_id:f.node.value})})))}
+    if(unified){
+     if(!assume&&v.profissional)box.append(el('p','muted','Encaminhado a '+v.profissional+'.'));
+     if(edit){const f=field('Encaminhar (opcional)',{options:[['','Selecione o profissional'],...team.map(t=>[t.id,t.nome])],value:v.profissional_id});box.append(add(el('details','rec-history'),el('summary','','Encaminhar a outro profissional'),add(el('div','filterbar'),f.wrap,button('Encaminhar','secondary',()=>{if(f.node.value)run(box,'encaminhar',v.id,{profissional_id:f.node.value})}))));}
+    }else if(own&&can(ctx,'negociacao.editar'))box.append(button('Abrir atendimento comercial','primary',()=>navigate('atendimento',v.id)));
     else if(own&&can(ctx,'atendimentos.editar')&&can(ctx,'atendimentos.cadastrar'))box.append(button('Iniciar meu atendimento','primary',()=>run(box,'iniciar',v.id)));
    }
    if(stage==='em_atendimento'||stage==='concluido'){
     box.append(el('p','cap-help','Início: '+fmt(v.inicio)+' · Término: '+fmt(v.fim)));
     if(can(ctx,'atendimentos.visualizar')){
      const pf=formFields(v.produtor||{},false,true,!canEval||can(ctx,'negociacao.editar')),f=add(el('form','rec-form'),pf.container);box.append(f);
-     if(canEval&&can(ctx,'negociacao.editar')){box.append(button('Continuar atendimento comercial','primary',()=>navigate('atendimento',v.id,unit)))}
-     else if(canEval){
+     if(canEval&&can(ctx,'negociacao.editar')&&!unified){box.append(button('Continuar atendimento comercial','primary',()=>navigate('atendimento',v.id)))}
+     else if(canEval&&!can(ctx,'negociacao.editar')){
       const result=field('Resultado',{options:[['','Selecione'],...Object.entries(LABEL_RESULT)],required:true}),why=field('Justificativa / observações',{type:'textarea',maxLength:2000}),next=field('Próximo contato',{type:'datetime-local'});
       result.node.addEventListener('change',()=>{why.node.required=!!result.node.value&&result.node.value!=='fechamento';next.node.required=result.node.value==='retorno';next.wrap.hidden=result.node.value!=='retorno'});next.wrap.hidden=true;
       const finish=el('button','primary','Concluir atendimento');finish.type='submit';
@@ -124,8 +135,3 @@ export async function renderRecepcao(root,ctx,navigate){
    for(const event of v.eventos||[])hist.append(el('p','cap-help',fmt(event.momento)+' · '+({chegada:'Chegada',avulso:'Chegada sem agendamento',rascunho:'Rascunho salvo',validar:'Ficha validada',link:'Link criado',revogar:'Link revogado',envio_candidato:'Ficha enviada pelo candidato',encaminhar:'Encaminhado',iniciar:'Início do atendimento',avaliar:'Anotações atualizadas',desistir_recepcao:'Desistência na recepção',concluir:'Conclusão'}[event.acao]||event.acao)+' · '+(event.usuario||'Candidato / responsável')));
    box.append(hist);
   }
-  search.node.addEventListener('input',showList);status.node.addEventListener('change',showList);showList();
- }
- await load();
-}
-

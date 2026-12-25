@@ -374,3 +374,33 @@ button.cap-desk-metric:hover,button.cap-desk-contact-row:hover{box-shadow:0 0 0 
  .ag-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:650px){.ag-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Atendimento unificado — mesma semântica de cores da fila de Agendamentos. */
+.one-at-heading{margin-bottom:16px}
+.one-at-panel{padding:18px}
+.one-at-tabs.ag-kpis{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px}
+.one-at-tab.ag-kpi{text-align:left;min-height:92px;border:1px solid #ddd;display:flex;flex-direction:column;align-items:flex-start;gap:8px;border-radius:10px}
+.one-at-tab strong{font-size:26px;line-height:1}
+.one-at-tabs .one-at-tab.one-at-gray{background:#f3f4f5;color:#41464b}
+.one-at-tabs .one-at-tab.one-at-yellow{background:#fff3d8;color:#80551d;border-color:#efdfaf!important}
+.one-at-tabs .one-at-tab.one-at-green{background:#e9f6ed;color:#276144;border-color:#c8e4d1!important}
+.one-at-tabs .one-at-tab.one-at-red{background:#fbeceb;color:#8e3c37;border-color:#e8cecb!important}
+.one-at-actions{margin:0 0 16px}
+.one-at-workspace{display:grid;grid-template-columns:minmax(225px,1fr) minmax(0,2.1fr);gap:16px;align-items:start}
+.one-at-list,.one-at-detail{min-width:0;border:1px solid var(--line);border-radius:10px;padding:13px}
+.one-at-records{display:grid;gap:8px}
+.one-at-row{border:1px solid var(--line);background:white;color:var(--ink);padding:12px;border-radius:8px;text-align:left;display:grid;gap:5px;overflow-wrap:anywhere}
+.one-at-row:hover,.one-at-selected{border-color:#555;background:#f6f6f6}
+.one-at-selected{box-shadow:inset 3px 0 #333}
+.one-at-row small{font-size:11px;color:#666}
+.one-at-state{font-size:12px;font-weight:650}
+.one-at-detail-heading{margin:9px 0 12px;align-items:flex-start;flex-wrap:wrap}
+.one-at-detail-heading .status-pill{white-space:normal}
+.one-at-detail-body .panel{padding:14px}
+.one-at-detail-body .ag-detail{border:0;padding:0;margin-top:12px}
+.one-at-back{font-size:12px}
+.one-at-pages{align-items:center;justify-content:space-between;font-size:12px}
+.one-at-filters summary{font-weight:650;font-size:13px;cursor:pointer;padding:5px 0 10px}
+.one-at-filters .filterbar{margin-bottom:8px}
+@media(max-width:1100px){.one-at-tabs.ag-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.one-at-workspace{grid-template-columns:minmax(180px,1fr) minmax(0,1.7fr)}}
+@media(max-width:750px){.one-at-panel{padding:12px}.one-at-tabs.ag-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.one-at-tab.ag-kpi{min-height:70px}.one-at-workspace{display:block}.one-at-workspace:not(.one-at-focus) .one-at-detail{display:none}.one-at-focus .one-at-list{display:none}.one-at-detail{padding:10px}.one-at-panel:has(.one-at-focus) .one-at-tabs,.one-at-panel:has(.one-at-focus) .one-at-actions,.one-at-panel:has(.one-at-focus) .one-at-filters{display:none}}

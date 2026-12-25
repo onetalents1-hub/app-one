@@ -253,7 +253,7 @@ async function detail(card,row,env,reload,recoveryId=null,historyOnly=false){
   const form=add(e('div','ag-whatsapp'),add(e('div','ag-wa-header'),add(e('div'),e('strong','','WhatsApp'),tel),btn('Copiar número','secondary ag-compact-btn',()=>copy(contact.telefone))),...(contact.menor?[e('p','cap-help','Contato com responsável legal.')]:[]),go,edit,copyState);
   box.append(form);
  }else if(!finished&&can(c,'contatos.visualizar'))box.append(e('p','notice',rec&&!owned?'Caso encaminhado: o contato fica reservado ao supervisor designado.':'Contato indisponível ou bloqueado. Não faça nova abordagem sem validar o cadastro.'));
- if(!historyOnly)box.append(actions);
+ if(!historyOnly||(appt?.status==='compareceu'&&c.openAtendimento&&can(c,'recepcao.visualizar','atendimentos.visualizar','negociacao.visualizar')))box.append(actions);
  const channelField=()=>field('Canal',{options:[['whatsapp','WhatsApp'],['telefone','Telefone'],['email','E-mail']],value:'whatsapp'});
  const dateField=()=>field('Data e horário do retorno',{type:'datetime-local',required:true});
  const ownerField=()=>field('Responsável',{options:[['','Selecionar'],...env.team.map(x=>[x.id,x.nome_completo])],value:data.responsavel_contato_id||rec?.encaminhado_por_id||'',required:true});
@@ -286,6 +286,7 @@ async function detail(card,row,env,reload,recoveryId=null,historyOnly=false){
  }
  if(supervisor(c)&&['aguardando','retornos'].includes(stage))actions.append(btn('Transferir responsabilidade','secondary',()=>transfer(false)));
  if(can(c,'contatos.cadastrar')&&!finished&&['agendados','confirmadas'].includes(stage))otherActions.append(btn('Não deseja novos contatos','secondary',()=>{const obs=note();editor('Bloquear novas abordagens',[obs],()=>run('bloquear',{observacoes:val(obs)}))}));
+ if(appt?.status==='compareceu'&&c.openAtendimento&&can(c,'recepcao.visualizar','atendimentos.visualizar','negociacao.visualizar'))actions.append(btn('Abrir atendimento','primary',()=>c.openAtendimento(appt.id,data.unidade_id)));
  if(appt&&!finished&&can(c,'agendamentos.editar','recepcao.editar')){
   if(appt.status==='agendado')actions.append(btn('Confirmar presença','secondary',()=>run('confirmar',{agendamento_id:appt.id})));
   if(appt.status==='confirmado'&&state.view==='fila'&&env.getStage?.()==='confirmadas'&&can(c,'recepcao.editar'))actions.append(btn('Registrar chegada','primary',()=>run('compareceu',{agendamento_id:appt.id})));
